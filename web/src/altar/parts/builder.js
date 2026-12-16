@@ -163,6 +163,7 @@ function renderSheet() {
     <label class="field w2"><span>Ngày báo giá</span><input class="inp" type="date" id="c-date" value="${esc(d.quoteDate)}"></label>
     <label class="field w2"><span>Hiệu lực đến (nếu có)</span><input class="inp" type="date" id="c-valid" value="${esc(d.validUntil)}"></label>
   </div>` : ""}
+  <div class="glaze-bar" id="glaze-bar" hidden></div>
   <div class="sheet-body">
     <div class="photo" id="photo"></div>
     <div class="items-wrap"><table class="items"><thead><tr><th style="width:34px" class="c">STT</th><th>Tên sản phẩm và quy cách</th><th style="width:46px" class="c">ĐVT</th><th style="width:110px" class="r">Đơn giá</th><th style="width:96px" class="c">Số lượng</th><th style="width:98px" class="r">Thành tiền</th><th style="width:62px"><span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Thao tác</span></th></tr></thead><tbody id="items-body"></tbody></table><div id="items-empty"></div></div>
@@ -221,6 +222,8 @@ function lineTags(l) {
       `<button class="btn sm ghost" data-act="lp-reset" title="Bỏ giá sửa tay, dùng lại giá bảng giá">Dùng giá bảng</button>`,
       ...(l.price != null ? [`<button class="btn sm ghost" data-act="lp-save" title="Ghi đơn giá này vào bảng giá cho sản phẩm ${esc(l.code)}">Lưu vào bảng giá</button>`] : []));
   }
+  if (l.swapNote?.near) t.push(`<span class="chip gold">Ghép gần đúng, thay cho: ${esc(l.swapNote.near)}</span>`);
+  if (l.swapNote?.none) t.push(`<span class="chip off">Không có ở ${esc(l.swapNote.none)}</span>`);
   return t.length ? `<div class="btn-row" style="gap:4px;margin-top:3px">${t.join("")}</div>` : "";
 }
 function renderItems() {
@@ -253,6 +256,36 @@ function renderTotals() {
   set("mb-total", money(c.total));
   set("mb-sub", c.missing ? "Tạm tính — còn SP chưa có giá" : `Tổng thanh toán · ${c.lines} dòng`);
   set("cat-count", `${c.lines} dòng · ${money(c.total)}`);
+  renderGlazeBar();
+}
+/* ----- Đổi cả bộ sang dòng men khác: mỗi nút ghi luôn tổng tiền của bộ ở dòng men đó để so giá ----- */
+const GLAZE_ORDER = ["Men lam", "Lam vàng kim", "Hoàng thổ", "Hoàng thổ vẽ vàng", "Men rạn"];
+function glazeList() {
+  const at = g => (GLAZE_ORDER.indexOf(g) + 1) || 99;
+  return [...new Set([...S.products.values()].filter(p => p.active !== false && p.glaze).map(p => p.glaze))].sort((a, b) => at(a) - at(b) || a.localeCompare(b, "vi"));
+}
+function renderGlazeBar() {
+  const box = $("#glaze-bar"); if (!box) return;
+  const d = S.draft, glazes = glazeList(), products = sortProducts([...S.products.values()]);
+  box.hidden = !d.items.length || glazes.length < 2;
+  if (box.hidden) return;
+  box.innerHTML = `<span class="lbl">Đổi cả bộ sang men</span>` + glazes.map(g => {
+    const on = d.items.every(l => l.glaze === g);
+    const r = on ? { items: d.items, none: 0 } : switchGlaze(d.items, g, products);
+    const c = calc({ ...d, items: r.items });
+    return `<button type="button" class="gz${on ? " on" : ""}" data-act="glaze-all" data-v="${esc(g)}" aria-pressed="${on}"><b>${esc(g)}</b><span class="num">${money(c.total)}</span>${r.none ? `<small>thiếu ${r.none} món</small>` : c.missing ? `<small>${c.missing} món chưa có giá</small>` : ""}</button>`;
+  }).join("");
+}
+function applyGlaze(glaze) {
+  const d = S.draft, before = d.items;
+  if (before.every(l => l.glaze === glaze)) return;
+  const r = switchGlaze(before, glaze, sortProducts([...S.products.values()]));
+  d.items = r.items; renderItems(); renderBanners(); renderCatList(); touched();
+  const note = [r.near && `${r.near} dòng ghép gần đúng`, r.none && `${r.none} dòng không có men này, giữ nguyên`].filter(Boolean).join(", ");
+  toast(`Đã đổi sang ${glaze}${note ? ` – ${note} (xem nhãn ở từng dòng)` : ""}`, note ? "bad" : "ok", 6000, { text: "Hoàn tác", run: () => {
+    if (S.draft !== d || d.items !== r.items) return;
+    d.items = before; renderItems(); renderBanners(); renderCatList(); touched();
+  } });
 }
 function renderBanners() {
   const box = $("#b-banners"); if (!box) return;
@@ -343,6 +376,7 @@ async function builderClick(e) {
     case "dec": if (l.qty > 1) setQty(l, l.qty - 1, tr); else toast("Số lượng tối thiểu là 1. Muốn bỏ sản phẩm thì dùng Xóa dòng.", "ok", 2200); break;
     case "up": case "down": case "del": case "swap": case "lp-reset": case "lp-save": lineAction(a, l); break;
     case "row-more": lineMenu(l); break;
+    case "glaze-all": applyGlaze(b.dataset.v); break;
     case "b-more": builderMenu(); break;
     case "to-totals": $(".totals")?.scrollIntoView({ block: "start", behavior: "smooth" }); break;
     case "zoom": { const u = await imageURL(d.imageId); if (u) { const lb = document.createElement("div"); lb.className = "lightbox"; lb.innerHTML = `<img src="${u}" alt="Ảnh ban thờ">`; lb.onclick = () => lb.remove(); document.body.appendChild(lb); } break; }
@@ -450,7 +484,7 @@ function openReplace(line) {
       const p = S.products.get(btn.dataset.code), d = S.draft;
       const other = d.items.find(x => x.code === p.code && x !== line);
       if (other) { other.qty += line.qty; d.items = d.items.filter(x => x !== line); toast("Sản phẩm này đã có trong bộ – đã cộng số lượng vào dòng đó"); }
-      else { Object.assign(line, { code: p.code, name: p.name, pattern: p.pattern || "", size: p.size || "", glaze: p.glaze || "", unit: p.unit, price: p.price ?? null }); delete line.manual; }
+      else { Object.assign(line, { code: p.code, name: p.name, pattern: p.pattern || "", size: p.size || "", glaze: p.glaze || "", unit: p.unit, price: p.price ?? null }); delete line.manual; delete line.swapNote; }
       close(); renderItems(); renderBanners(); touched();
     });
   } });

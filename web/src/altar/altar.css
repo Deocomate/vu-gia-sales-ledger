@@ -238,6 +238,14 @@ button.chip{cursor:pointer;font:inherit;font-size:12px}
 .head-fields{display:grid;grid-template-columns:2fr 1fr 1.2fr;gap:8px;margin-top:6px}
 .cust{padding:12px 20px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:var(--lam-soft)}
 .cust .field.w2{grid-column:span 2}
+.glaze-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;padding:12px 20px;border-bottom:1px solid var(--line)}
+.glaze-bar[hidden]{display:none}
+.glaze-bar .lbl{align-self:center;color:var(--muted);font-weight:500}
+.gz{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line-strong);background:var(--surface);border-radius:var(--r);padding:6px 12px;cursor:pointer;text-align:left}
+.gz span,.gz small{font-size:12px;color:var(--muted)}
+.gz small{color:var(--warn)}
+.gz.on{background:var(--lam);border-color:var(--lam);color:var(--on-lam)}
+.gz.on span,.gz.on small{color:inherit}
 .sheet-body{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,65fr);gap:16px;padding:18px 20px}
 @container (max-width:860px){.sheet-body{grid-template-columns:minmax(0,1fr)}.photo-box{max-height:60vh}}
 .photo{display:flex;flex-direction:column;gap:8px;min-width:0}

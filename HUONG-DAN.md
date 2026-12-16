@@ -504,6 +504,8 @@ Bấm bánh răng cạnh chuông để mở nhanh một nhóm thiết lập, ho�
 
 Ứng dụng báo giá đồ thờ trước đây chạy ở web riêng nay nằm trong sổ, menu **Đồ thờ**: **Tạo bộ ban thờ** và **Mẫu ban thờ**. Báo giá ban thờ đã lưu hiện chung trong **Đơn hàng → Báo giá** (cột Mẫu ghi "Ban thờ", lọc nhanh bằng **Báo giá ban thờ** ở ô Trạng thái); bấm dòng rồi **Mở báo giá ban thờ** để sửa, in PDF, gửi khách. Giá đồ thờ sửa ở **Hàng hóa**. Cách dùng giữ như web cũ: chọn sản phẩm từ danh mục, sửa số lượng, đơn giá riêng từng dòng, tải hoặc tự sắp ảnh ban thờ, lưu mẫu, lập báo giá, xuất PDF / PNG, ảnh không giá gửi xưởng, PDF gộp nhiều mẫu. Đăng nhập, dữ liệu và bản sao lưu hằng đêm dùng chung với sổ; không còn tài khoản admin riêng.
 
+**So giá giữa các dòng men** (trang Tạo bộ ban thờ): khi bộ đã có sản phẩm, hàng nút **Đổi cả bộ sang men** hiện tổng tiền của bộ ở từng dòng men. Bấm một nút để đổi cả bộ sang men đó (giữ số lượng), rồi **Tải PDF** để gửi khách; bấm men cũ để quay lại, hoặc **Hoàn tác**. Tên sản phẩm giữa các dòng men không giống nhau, nên dòng ghi **Ghép gần đúng** cần xem lại (đổi bằng nút thay sản phẩm), dòng ghi **Không có ở …** vẫn giữ men cũ. Ảnh ban thờ không tự đổi theo men.
+
 **Quyền** (Cài đặt → Người dùng & quyền, nhóm **Báo giá đồ thờ**):
 - **Xem bảng giá, mẫu và báo giá đồ thờ**: xem, xuất PDF / ảnh, soạn thử một bộ; không lưu được.
 - **Tạo / sửa mẫu ban thờ và báo giá đồ thờ**: lưu, nhân bản, xóa mẫu và báo giá, tải ảnh ban thờ, tự sắp ảnh (được thay ảnh sản phẩm khi sắp ảnh, không đổi giá).

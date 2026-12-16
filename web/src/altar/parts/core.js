@@ -2,6 +2,7 @@
    Các tệp trong parts/ dùng chung một phạm vi (gộp thành một module, xem ../app.js và vite.config.js). */
 // Đường dẫn tính từ src/altar/app.js (nơi các phần được nối lại)
 import "./altar.css";
+import { switchGlaze } from "./glaze.js";
 import LOGO_BROWN from "./assets/logo_brown.png";
 import LOGO_CREAM from "./assets/logo_cream.png";
 import TEMPLATE_XLSX_URL from "./assets/bang-gia-mau.xlsx?url";
