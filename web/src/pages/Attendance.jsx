@@ -303,11 +303,13 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
   return (
     <section className="card stack-s att-pay">
       <div className="att-pay-head"><span className="small muted">{title}</span><span className="att-total">{money(p.total)} đ</span></div>
+      {onReward && <div><Btn small icon="plus" onClick={() => onReward({})}>Thưởng</Btn></div>}
       {lines.map(([l, v, sub, , k, rw]) => (rw && onReward
         ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
         : <div key={k || l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
       ))}
-      {onReward && <div><Btn small icon="plus" onClick={() => onReward({})}>Thưởng</Btn> <span className="small muted">chỉ chủ cửa hàng điền; cộng vào lương tháng có ngày thưởng</span></div>}
+      {onReward && !p.rewards?.length && <div className="row att-payline"><span className="grow">Thưởng<div className="small muted">Chưa có — chủ cửa hàng bấm "Thêm thưởng" để điền</div></span><b>0</b></div>}
+      {onReward && <div className="row gap-s"><Btn small kind="primary" icon="plus" onClick={() => onReward({})}>Thêm thưởng</Btn><span className="small muted">Chỉ chủ cửa hàng điền; bấm vào dòng thưởng để sửa / xóa</span></div>}
       <div className="small muted">Tạm tính theo chấm công và doanh thu đến hôm nay; số chính thức theo bảng lương được chốt.</div>
     </section>
   );
