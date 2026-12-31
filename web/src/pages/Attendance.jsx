@@ -308,7 +308,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
         ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
         : <div key={k || l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
       ))}
-      {onReward && !p.rewards?.length && <div className="row att-payline"><span className="grow">Thưởng<div className="small muted">Chưa có — chủ cửa hàng bấm "Thêm thưởng" để điền</div></span><b>0</b></div>}
+      {!p.rewards?.length && <div className="row att-payline"><span className="grow">Thưởng<div className="small muted">{onReward ? 'Chưa có — chủ cửa hàng bấm "Thêm thưởng" để điền' : 'Chưa có thưởng trong tháng'}</div></span><b>0</b></div>}
       {onReward && <div className="row gap-s"><Btn small kind="primary" icon="plus" onClick={() => onReward({})}>Thêm thưởng</Btn><span className="small muted">Chỉ chủ cửa hàng điền; bấm vào dòng thưởng để sửa / xóa</span></div>}
       <div className="small muted">Tạm tính theo chấm công và doanh thu đến hôm nay; số chính thức theo bảng lương được chốt.</div>
     </section>
@@ -318,18 +318,18 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
 // ---------- ỨNG TRƯỚC / KHOẢN TRỪ LƯƠNG ----------
 // Mỗi lần ứng một dòng, trừ vào lương của kỳ chứa ngày ứng; nhân viên xem được danh sách của mình, người quản lý lương thêm / sửa / xóa.
 const DED_KINDS = { ung_truoc: 'Ứng trước', khau_tru: 'Khoản trừ' };
-function DeductionCard({ data, emp, onEdit }) {
+function DeductionCard({ data, emp, onEdit, self }) {
   const list = emp.pay?.deductions || [];
   return (
     <section className="card stack-s">
       <div className="row gap-s"><b className="grow">Ứng trước & khoản trừ tháng {Number(data.month.slice(5))}</b>
         {onEdit && <Btn small icon="plus" onClick={() => onEdit({})}>Thêm</Btn>}</div>
       {list.length ? list.map((d) => (
-        React.createElement(onEdit ? 'button' : 'div', { key: d.id, type: onEdit ? 'button' : undefined, className: `row att-payline${onEdit ? ' att-ded' : ''}`, onClick: onEdit ? () => onEdit(d) : undefined },
+        React.createElement(onEdit && (!self || d.kind === 'ung_truoc') ? 'button' : 'div', { key: d.id, type: 'button', className: `row att-payline${onEdit ? ' att-ded' : ''}`, onClick: onEdit && (!self || d.kind === 'ung_truoc') ? () => onEdit(d) : undefined },
           <span className="grow">{DED_KINDS[d.kind]} · {dmy(d.ded_date)}{d.note && <div className="small muted">{d.note}</div>}</span>, <b className="bad">{money(-d.amount)}</b>)
       )) : <div className="small muted">Chưa có lần ứng / khoản trừ nào trong tháng.</div>}
       {list.length > 1 && <div className="row att-payline"><span className="grow">Tổng trừ vào lương</span><b className="bad">{money(-emp.pay.deduction)}</b></div>}
-      {onEdit && <div className="small muted">Mỗi lần ứng ghi một dòng; trừ vào lương của kỳ chứa ngày ứng và hiện từng dòng trên bảng lương.</div>}
+      {onEdit && <div className="small muted">{self ? 'Tự ghi mỗi lần ứng tiền một dòng; trừ vào lương tháng có ngày ứng. Bấm vào dòng ứng để sửa / xóa.' : 'Mỗi lần ứng ghi một dòng; trừ vào lương của kỳ chứa ngày ứng và hiện từng dòng trên bảng lương.'}</div>}
     </section>
   );
 }
@@ -357,19 +357,19 @@ function RewardForm({ data, emp, row, onClose }) {
   );
 }
 
-function DeductionForm({ data, emp, row, onClose }) {
+function DeductionForm({ data, emp, row, onClose, self }) {
   const { run, busy } = useAction();
   const [f, setF] = useState({ ded_date: row.ded_date || revDefaultDate(data), kind: row.kind || 'ung_truoc', amount: row.amount ?? null, note: row.note || '' });
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   return (
-    <Modal title={`${row.id ? 'Sửa' : 'Thêm'} ứng trước / khoản trừ`} subtitle={emp.name} onClose={onClose} size="sm"
+    <Modal title={`${row.id ? 'Sửa' : 'Thêm'} ${self ? 'ứng trước' : 'ứng trước / khoản trừ'}`} subtitle={emp.name} onClose={onClose} size="sm"
       footer={<>
-        {row.id && <ConfirmBtn kind="danger" icon="trash" busy={busy} onConfirm={async () => { if (await run('delete_pay_deduction', { id: row.id }, 'Đã xóa')) onClose(); }}>Xóa</ConfirmBtn>}
+        {row.id && <ConfirmBtn kind="danger" icon="trash" busy={busy} onConfirm={async () => { if (await run(self ? 'att_delete_advance' : 'delete_pay_deduction', { id: row.id }, 'Đã xóa')) onClose(); }}>Xóa</ConfirmBtn>}
         <span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
-        <Btn kind="primary" busy={busy} onClick={async () => { if (await run('save_pay_deduction', { id: row.id || null, employee_id: emp.id, ...f }, 'Đã lưu')) onClose(); }}>Lưu</Btn>
+        <Btn kind="primary" busy={busy} onClick={async () => { if (await run(self ? 'att_save_advance' : 'save_pay_deduction', { id: row.id || null, employee_id: emp.id, ...f }, 'Đã lưu')) onClose(); }}>Lưu</Btn>
       </>}>
       <div className="stack">
-        <div className="row gap-s">{Object.entries(DED_KINDS).map(([k, l]) => <Btn key={k} kind={f.kind === k ? 'primary' : 'ghost'} onClick={() => set('kind', k)}>{l}</Btn>)}</div>
+        {!self && <div className="row gap-s">{Object.entries(DED_KINDS).map(([k, l]) => <Btn key={k} kind={f.kind === k ? 'primary' : 'ghost'} onClick={() => set('kind', k)}>{l}</Btn>)}</div>}
         <div className="grid">
           <Field label="Ngày" required><DateInput value={f.ded_date} onChange={(v) => set('ded_date', v)} /></Field>
           <Field label="Số tiền" required><NumInput min={0} value={f.amount} onChange={(v) => set('amount', v)} /></Field>
@@ -453,7 +453,7 @@ function TodayCard({ data, emp, onPick }) {
 
 export function MyAttendancePage() {
   const { month, setMonth, q, data } = useMonth();
-  const [pick, setPick] = useState(null);
+  const [pick, setPick] = useState(null); const [ded, setDed] = useState(null);
   const emp = data?.employees.find((e) => e.id === data.me_id);
   return (
     <div className="stack">
@@ -472,7 +472,7 @@ export function MyAttendancePage() {
             </section>
             <div className="stack">
               <PayCard emp={emp} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : `Lương tạm tính tháng ${Number(month.slice(5))}`} />
-              {emp.pay?.deductions?.length > 0 && <DeductionCard data={data} emp={emp} />}
+              <DeductionCard data={data} emp={emp} onEdit={setDed} self />
               <MilkCard data={data} emp={emp} />
               <Kpis data={data} emp={emp} />
             </div>
@@ -498,6 +498,7 @@ export function MyAttendancePage() {
         </>
       )}
       {pick && emp && <DayEditor data={data} emp={emp} date={pick} onClose={() => setPick(null)} />}
+      {ded && emp && <DeductionForm data={data} emp={emp} row={ded} self onClose={() => setDed(null)} />}
     </div>
   );
 }

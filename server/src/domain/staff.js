@@ -553,8 +553,13 @@ export function delete_pay_reward(p) {
 }
 
 export function save_pay_deduction(p) {
-  const b = p.book_id;
-  requirePerm(b, 'quan_ly_luong');
+  requirePerm(p.book_id, 'quan_ly_luong');
+  return writeDeduction(p.book_id, p, false);
+}
+
+// Ghi một lần ứng / trừ (người gọi đã kiểm tra quyền); self = nhân viên tự ghi: chỉ ứng trước của chính mình
+export function writeDeduction(b, p, self) {
+  if (self && p.kind && p.kind !== 'ung_truoc') fail('Nhân viên chỉ tự ghi được ứng trước');
   const e = one(`select id from employees where id = ? and book_id = ?`, p.employee_id, b);
   if (!e) fail('Không tìm thấy nhân viên');
   const d = asDate(p.ded_date);
@@ -568,6 +573,7 @@ export function save_pay_deduction(p) {
     const old = one(`select * from pay_deductions where id = ? and book_id = ?`, id, b);
     if (!old) fail('Không tìm thấy khoản ứng / trừ');
     if (old.employee_id !== e.id) fail('Không đổi được nhân viên của khoản ứng / trừ');
+    if (self && old.kind !== 'ung_truoc') fail('Nhân viên chỉ sửa được ứng trước');
     if (lockedDay(e.id, old.ded_date)) fail('Khoản này đã nằm trong bảng lương đã chốt');
     run(`update pay_deductions set ded_date = ?, kind = ?, amount = ?, note = ? where id = ?`, d, kind, amount, trimNz(p.note), id);
     dates.push(old.ded_date);
@@ -583,6 +589,10 @@ export function delete_pay_deduction(p) {
   const r = one(`select * from pay_deductions where id = ?`, p.id);
   if (!r) fail('Không tìm thấy khoản ứng / trừ');
   requirePerm(r.book_id, 'quan_ly_luong');
+  return removeDeduction(r);
+}
+
+export function removeDeduction(r) {
   if (lockedDay(r.employee_id, r.ded_date)) fail('Khoản này đã nằm trong bảng lương đã chốt');
   run(`delete from pay_deductions where id = ?`, r.id);
   syncOpenSheets(r.book_id, r.employee_id, [r.ded_date]);

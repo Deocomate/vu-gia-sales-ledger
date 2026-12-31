@@ -6,7 +6,7 @@
 // Dùng chung bản ghi chấm công với bảng lương: chốt bảng lương thì ngày trong kỳ bị khóa với tất cả mọi người.
 import { ctx, fail, one, all, nz, today, json, addDays, addMonths, inList } from '../lib/context.js';
 import { requirePerm, can } from './access.js';
-import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, staffSettings, revenueParts, revenueOrders, commissionOf } from './staff.js';
+import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, writeDeduction, removeDeduction, staffSettings, revenueParts, revenueOrders, commissionOf } from './staff.js';
 
 // Hồ sơ nhân viên của người đang đăng nhập trong sổ này (nếu có)
 export const myEmployee = (b) => one(`select * from employees where book_id = ? and user_id = ? and active = 1 order by created_at limit 1`, b, ctx.uid);
@@ -94,6 +94,20 @@ export function att_save_day(p) {
   // Giờ làm thêm (ảnh hưởng tiền lương) chỉ người quản lý lương ghi; đi muộn (quỹ trà sữa) nhân viên tự tick
   return writeTimesheet(b, { employee_id: p.employee_id, work_date: d, status: p.status, note: p.note ?? prev?.note ?? null, lunch,
     ot_hours: self ? undefined : p.ot_hours, late: p.late, check_in: p.check_in, check_out: p.check_out, live: p.live, page_duty: p.page_duty });
+}
+
+// Ứng trước: nhân viên tự ghi / sửa / xóa lần ứng của chính mình (người quản lý lương ghi được cả khoản trừ)
+export function att_save_advance(p) {
+  const { self } = writer(p.book_id, p.employee_id);
+  return writeDeduction(p.book_id, { ...p, kind: self ? 'ung_truoc' : p.kind }, self);
+}
+
+export function att_delete_advance(p) {
+  const r = one(`select * from pay_deductions where id = ?`, p.id);
+  if (!r) fail('Không tìm thấy khoản ứng / trừ');
+  const { self } = writer(r.book_id, r.employee_id);
+  if (self && r.kind !== 'ung_truoc') fail('Nhân viên chỉ xóa được ứng trước');
+  return removeDeduction(r);
 }
 
 export function att_delete(p) {

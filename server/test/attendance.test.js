@@ -53,6 +53,14 @@ C('Nửa ngày, giữ ghi chú', [half.status, half.note], ['nua_ngay', 'Chiều
 await E('Không chấm cho người khác', () => api.call('att_save_day', { book_id: TH, employee_id: H.id, work_date: past, status: 'di_lam' }), 'chính mình');
 await E('Không chấm ngày tương lai', () => api.call('att_save_day', { book_id: TH, employee_id: L.id, work_date: '2099-01-01', status: 'di_lam' }), 'chưa tới');
 await E('Nhân viên không xem bảng công qua truy vấn chung', () => api.q('timesheets', TH), 'Quản lý lương');
+// Nhân viên tự ghi ứng trước của mình (không ghi được khoản trừ, không ghi cho người khác)
+const adv = await api.call('att_save_advance', { book_id: TH, employee_id: L.id, ded_date: past, kind: 'khau_tru', amount: 200000, note: 'Ứng tiền xe' });
+const advRow = (await api.call('att_month', { book_id: TH, month })).employees[0].pay.deductions;
+C('Nhân viên tự ghi ứng trước, luôn là loại ứng trước', advRow.map((d) => [d.kind, d.amount, d.note]), [['ung_truoc', 200000, 'Ứng tiền xe']]);
+await E('Không ghi ứng cho người khác', () => api.call('att_save_advance', { book_id: TH, employee_id: H.id, ded_date: past, amount: 1 }), 'chính mình');
+await E('Không gọi được hàm ứng của người quản lý', () => api.call('save_pay_deduction', { book_id: TH, employee_id: L.id, ded_date: past, amount: 1 }), 'Quản lý lương');
+await api.call('att_delete_advance', { book_id: TH, id: adv.id });
+C('Nhân viên tự xóa lần ứng của mình', (await api.call('att_month', { book_id: TH, month })).employees[0].pay.deductions.length, 0);
 
 G('Quyền chấm công chỉ cho chính mình: không xem, không chấm cho cả nhóm');
 api.as(hr);
