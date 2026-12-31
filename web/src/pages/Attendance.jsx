@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp, useAction, useRpcData } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN, addDays, addMonths, match } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
+import { printPayslip } from '../lib/payslip.js';
 import {
   Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, DateInput, ConfirmBtn, usePageTab,
 } from '../components/ui.jsx';
@@ -532,6 +533,7 @@ function TodayCard({ data, emp, onPick }) {
 }
 
 export function MyAttendancePage() {
+  const { book, toast } = useApp();
   const { month, setMonth, q, data } = useMonth();
   const [pick, setPick] = useState(null); const [ded, setDed] = useState(null); const [spd, setSpd] = useState(null);
   const emp = data?.employees.find((e) => e.id === data.me_id);
@@ -574,6 +576,7 @@ export function MyAttendancePage() {
               { key: 'sp', label: 'Chi trước', align: 'right', render: (l) => (l.spend ? <><span className="good">{money(l.spend)}</span>{(l.breakdown?.spends || []).map((x) => <div key={x.id} className="cell-sub">{dmy(x.spend_date)}: {money(x.amount)}{x.note ? ` · ${x.note}` : ''}</div>)}</> : '—') },
               { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
               { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
+              { key: 'p', label: '', render: (l) => <Btn small icon="print" onClick={() => { if (!printPayslip(l, l, { name: emp.name, code: emp.code }, { shop: book?.name })) toast('Trình duyệt chặn cửa sổ in — hãy cho phép cửa sổ bật lên', 'err'); }}>In</Btn> },
             ]} />
           </section>
           <CopyAttLink label="Link chấm công của bạn (lưu lại để mở nhanh)" />

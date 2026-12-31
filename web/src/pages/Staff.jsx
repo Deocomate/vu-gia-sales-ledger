@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useApp, useQ, useAction, useRpcData } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN, monthStart, monthEnd, match } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
+import { breakdownText, printPayslip } from '../lib/payslip.js';
 import { PeriodPicker, usePeriod } from '../components/Period.jsx';
 import {
   Btn, Pill, Field, Input, TextArea, Select, DateInput, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, ConfirmBtn, Section, ListPage, FilterBox, RadioList, MonthInput,
@@ -222,26 +223,12 @@ function ShareSteps({ pay, setPay }) {
   );
 }
 
-const partsText = (parts) => (parts || []).map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${fq(x.share)}% × ${money(x.fund)}`).join('; ');
-
-const breakdownText = (b) => [
-  ...(b.type === 'gio'
-    ? [`${fq(b.hours ?? 0)} giờ × ${money(b.hourly)}`, b.live_day_hours || b.live_night_hours ? `live trưa ${fq(b.live_day_hours)} giờ, tối ${fq(b.live_night_hours)} giờ` : '',
-      b.page_base ? `fanpage ${money(b.page_base)}${b.page_off ? ` + ${b.page_off_days} ngày nghỉ trực page ${money(b.page_off)}` : ''}` : '']
-    : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
-      b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
-  b.share_parts ? `hoa hồng ${partsText(b.share_parts)} (quỹ ${money(b.fund_paid)}, doanh thu chung ${money(b.revenue)})` : (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung${b.rev_to ? ` đến ${dmy(b.rev_to)}` : ''} ${money(b.revenue)})` : '',
-  b.late_days ? `đi muộn ${b.late_days} lần (quỹ trà sữa ${money(b.milk_fund)}, không trừ lương)` : '',
-  b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',
-  b.lunch_amount ? `ăn trưa ${b.lunch_days} ngày` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',
-].filter(Boolean).join(' · ');
-
 // Ứng trước / khoản trừ của dòng bảng lương: từng lần một (thêm ở Bảng chấm công › tên nhân viên)
 const DED_LABEL = { ung_truoc: 'Ứng trước', khau_tru: 'Khoản trừ' };
 const dedText = (list) => (list || []).map((d) => `${DED_LABEL[d.kind]} ${dmy(d.ded_date)}: ${money(d.amount)}${d.note ? ` (${d.note})` : ''}`).join('; ');
 
 export function PaysheetDetail({ id, onClose }) {
-  const { open, can } = useApp();
+  const { open, can, book, toast } = useApp();
   const s = useQ('paysheets', [['id', 'eq', id]]);
   const lines = useQ('paysheet_lines', [['paysheet_id', 'eq', id]], 'employee_code', 2000);
   const { run, busy } = useAction();
@@ -286,8 +273,10 @@ export function PaysheetDetail({ id, onClose }) {
           {(l.breakdown?.spends || []).map((x) => <div key={x.id} className="cell-sub">{dmy(x.spend_date)}: {money(x.amount)}{x.note ? ` · ${x.note}` : ''}</div>)}</> : '—') },
         { key: 't', label: 'Tổng lương', align: 'right', render: (l) => <b>{money(l.total)}</b> },
         { key: 'u', label: 'Còn cần trả', align: 'right', render: (l) => (ps?.status === 'chot' ? (l.unpaid > 0 ? money(l.unpaid) : <Pill tone="good">Đã trả</Pill>) : '—') },
-        { key: 'x', label: '', render: (l) => ps?.status === 'chot' && l.unpaid > 0 && can('thu_chi') && l.expense_id
-          && <Btn small onClick={() => open('payment', { kind: 'chi_phi', alloc: { doc_type: 'chi_phi', doc_id: l.expense_id, code: `${ps.code} · ${l.employee_name}`, amount: l.unpaid } })}>Trả lương</Btn> },
+        { key: 'x', label: '', render: (l) => <div className="row gap-s" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+          <Btn small icon="print" onClick={() => { if (!printPayslip(l, ps, { name: l.employee_name, code: l.employee_code }, { shop: book?.name })) toast('Trình duyệt chặn cửa sổ in — hãy cho phép cửa sổ bật lên', 'err'); }}>In</Btn>
+          {ps?.status === 'chot' && l.unpaid > 0 && can('thu_chi') && l.expense_id
+          && <Btn small onClick={() => open('payment', { kind: 'chi_phi', alloc: { doc_type: 'chi_phi', doc_id: l.expense_id, code: `${ps.code} · ${l.employee_name}`, amount: l.unpaid } })}>Trả lương</Btn>}</div> },
       ]} />
     </Modal>
   );
