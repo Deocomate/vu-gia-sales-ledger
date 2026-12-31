@@ -745,12 +745,12 @@ export function AttendanceBoardPage(props) {
   const rows = emps.filter((e) => match(`${e.code} ${e.name} ${e.title || ''}`, search));
   const pay = !!data?.can_pay;
   const view = emp ? 'nguoi' : pay && tab === 'doanh-thu' ? 'doanh-thu' : 'tong-hop';
-  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, missing: missingDays(data, e.id), commission: e.pay?.commission, overtime: e.pay?.overtime, live: e.pay?.live, page: e.pay?.page, total: e.pay?.total })), columns: [
+  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, missing: missingDays(data, e.id), commission: e.pay?.commission, overtime: e.pay?.overtime, live: e.pay?.live, page: e.pay?.page, spend: e.pay?.spend, total: e.pay?.total })), columns: [
     { key: 'code', label: 'Mã' }, { key: 'name', label: 'Nhân viên' }, { key: 'days', label: 'Ngày đi làm' }, { key: 'half_days', label: 'Trong đó nửa ngày' },
     { key: 'leave_days', label: 'Nghỉ có phép có lương' }, { key: 'absent_days', label: 'Nghỉ có phép không lương' }, { key: 'paid_days', label: 'Công tính lương' }, { key: 'missing', label: 'Ngày chưa chấm' },
     { key: 'hours', label: 'Giờ ca (lương giờ)' }, { key: 'live_day_hours', label: 'Giờ live trưa' }, { key: 'live_night_hours', label: 'Giờ live tối' }, { key: 'ot_hours', label: 'Giờ làm thêm' }, { key: 'late_days', label: 'Số lần đi muộn' }, { key: 'milk_fund', label: 'Quỹ trà sữa' },
     ...(pay ? [{ key: 'share', label: 'Tỷ trọng hoa hồng %' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'live', label: 'Tiền live' }, { key: 'overtime', label: 'Tiền làm thêm' }, { key: 'page', label: 'Phụ cấp fanpage' },
-      { key: 'lunch_amount', label: 'Ăn trưa' }, { key: 'total', label: 'Lương tạm tính' }] : [])] }]);
+      { key: 'lunch_amount', label: 'Ăn trưa' }, { key: 'spend', label: 'Chi trước' }, { key: 'total', label: 'Lương tạm tính' }] : [])] }]);
   return (
     <div className="stack">
       <div className="page-head"><div className="grow"><h1 className="page-title">Bảng chấm công</h1></div>
@@ -785,9 +785,10 @@ export function AttendanceBoardPage(props) {
                   { key: 'o', label: 'Làm thêm', align: 'right', render: (e) => (e.summary.ot_hours ? <>{fq(e.summary.ot_hours)} giờ{pay && <div className="cell-sub">{money(e.pay.overtime)}</div>}</> : '—') },
                   { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { const n = missingDays(data, e.id); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
                   ...(pay ? [{ key: 'r', label: 'Hoa hồng', align: 'right', render: (e) => (e.summary.share ? <>{money(e.pay.commission)}<div className="cell-sub">{pctText(e.summary.share)}</div></> : '—') },
+                    { key: 'sp', label: 'Chi trước', align: 'right', render: (e) => (e.pay.spend ? <><span className="good">{money(e.pay.spend)}</span><div className="cell-sub">{e.pay.spends.length} lần</div></> : '—') },
                     { key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> }] : []),
                 ]} />
-                <div className="small muted">Bấm vào một người để xem lưới công từng ngày và chấm. “Chưa chấm” = ngày T2–T7 đến hôm nay mà chưa chấm.</div>
+                <div className="small muted">Bấm vào một người để xem lưới công từng ngày, chấm và xem từng khoản chi trước. “Chưa chấm” = ngày T2–T7 đến hôm nay mà chưa chấm.</div>
                 <CopyAttLink label="Link chấm công gửi cho nhân viên" />
               </section>
             </>
