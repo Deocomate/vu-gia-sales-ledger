@@ -246,17 +246,16 @@ export function PaysheetDetail({ id, onClose }) {
   const lines = useQ('paysheet_lines', [['paysheet_id', 'eq', id]], 'employee_code', 2000);
   const { run, busy } = useAction();
   const [edit, setEdit] = useState(null);
-  const [rew, setRew] = useState(null); const owner = can('owner');
   const ps = s.data?.[0];
   const tam = ps?.status === 'tam';
   const cols = [{ key: 'employee_code', label: 'Mã NV' }, { key: 'employee_name', label: 'Tên' }, { key: 'base', label: 'Lương chính' }, { key: 'ot', label: 'Live' },
-    { key: 'bonus', label: 'Làm thêm giờ' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'allowance', label: 'Phụ cấp (ăn trưa, fanpage)' }, { key: 'deduction', label: 'Ứng trước / khoản trừ' }, { key: 'deduction_detail', label: 'Chi tiết ứng / trừ' }, { key: 'adjust', label: 'Cộng/trừ thêm' }, { key: 'reward', label: 'Thưởng' }, { key: 'reward_note', label: 'Lý do thưởng' }, { key: 'total', label: 'Tổng lương' }, { key: 'paid', label: 'Đã trả' }, { key: 'unpaid', label: 'Còn cần trả' }];
+    { key: 'bonus', label: 'Làm thêm giờ' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'allowance', label: 'Phụ cấp (ăn trưa, fanpage)' }, { key: 'deduction', label: 'Ứng trước / khoản trừ' }, { key: 'deduction_detail', label: 'Chi tiết ứng / trừ' }, { key: 'adjust', label: 'Cộng/trừ thêm' }, { key: 'reward', label: 'Thưởng' }, { key: 'reward_note', label: 'Chi tiết thưởng' }, { key: 'total', label: 'Tổng lương' }, { key: 'paid', label: 'Đã trả' }, { key: 'unpaid', label: 'Còn cần trả' }];
   return (
     <Modal title={ps ? `${ps.code} · ${ps.name}` : 'Bảng lương'} subtitle={ps ? `Kỳ ${dmy(ps.period_from)} – ${dmy(ps.period_to)} · ${ps.status_label}` : ''} onClose={onClose} size="xl"
       footer={ps && <>
         {ps.status !== 'huy' && <ConfirmBtn kind="danger" icon="x" busy={busy} onConfirm={() => run('cancel_paysheet', { id }, 'Đã hủy bảng lương')}>Hủy bảng lương</ConfirmBtn>}
         <span className="grow" />
-        <Btn icon="dl" onClick={() => exportXlsx(`${ps.code}.xlsx`, [{ name: ps.code, rows: (lines.data || []).map((l) => ({ ...l, deduction_detail: dedText(l.breakdown?.deductions), reward_note: l.breakdown?.reward_note || '' })), columns: cols }])}>Xuất Excel</Btn>
+        <Btn icon="dl" onClick={() => exportXlsx(`${ps.code}.xlsx`, [{ name: ps.code, rows: (lines.data || []).map((l) => ({ ...l, deduction_detail: dedText(l.breakdown?.deductions), reward_note: (l.breakdown?.rewards || []).map((x) => `${dmy(x.reward_date)}: ${money(x.amount)}${x.note ? ` (${x.note})` : ''}`).join('; ') })), columns: cols }])}>Xuất Excel</Btn>
         {tam && <Btn icon="refresh" busy={busy} onClick={() => run('recalc_paysheet', { id }, 'Đã tính lại')}>Tính lại</Btn>}
         {tam && <ConfirmBtn kind="primary" busy={busy} onConfirm={() => run('close_paysheet', { id }, 'Đã chốt bảng lương')}>Chốt bảng lương</ConfirmBtn>}
       </>}>
@@ -265,7 +264,7 @@ export function PaysheetDetail({ id, onClose }) {
         <div className="kpi"><span className="kpi-label">Đã trả</span><span className="kpi-value">{money(ps.paid)}</span></div>
         <div className="kpi"><span className="kpi-label">Còn cần trả</span><span className="kpi-value">{money(ps.unpaid)}</span></div>
       </div>}
-      {tam && <Note>Tạm tính: bổ sung chấm công rồi bấm “Tính lại”. Ứng trước / khoản trừ thêm ở Bảng chấm công › tên nhân viên, tự cập nhật vào đây. Chốt bảng lương sẽ ghi chi phí “Lương” cho từng người (nhóm Nhân sự) và khóa chấm công trong kỳ.</Note>}
+      {tam && <Note>Tạm tính: bổ sung chấm công rồi bấm “Tính lại”. Ứng trước / khoản trừ và thưởng (chủ cửa hàng) thêm ở Bảng chấm công › tên nhân viên, tự cập nhật vào đây. Chốt bảng lương sẽ ghi chi phí “Lương” cho từng người (nhóm Nhân sự) và khóa chấm công trong kỳ.</Note>}
       <ErrorBox error={lines.error} />
       <Table rows={lines.data} empty="Không có nhân viên" foot={lines.data ? { t: money(lines.data.reduce((x, l) => x + l.total, 0)) } : null} columns={[
         { key: 'n', label: 'Nhân viên', render: (l) => <><div className="cell-main">{l.employee_name}</div><div className="cell-sub">{breakdownText(l.breakdown || {})}</div></> },
@@ -281,12 +280,8 @@ export function PaysheetDetail({ id, onClose }) {
             <Input value={edit.note} onChange={(v) => setEdit((e) => ({ ...e, note: v }))} placeholder="Lý do" style={{ maxWidth: 120 }} />
             <Btn small kind="primary" busy={busy} onClick={async () => { if (await run('adjust_paysheet_line', { id: l.id, adjust: edit.adjust || 0, note: edit.note }, 'Đã cập nhật')) setEdit(null); }}>Lưu</Btn></div>
           : <>{money(l.adjust)}{tam && <button type="button" className="link-btn small" style={{ marginLeft: 6 }} onClick={() => setEdit({ id: l.id, adjust: l.adjust, note: l.breakdown?.adjust_note || '' })}>sửa</button>}</>) },
-        { key: 'w', label: 'Thưởng', align: 'right', render: (l) => (rew?.id === l.id
-          ? <div className="row gap-s" style={{ justifyContent: 'flex-end' }}><NumInput value={rew.reward} onChange={(v) => setRew((e) => ({ ...e, reward: v }))} style={{ maxWidth: 120 }} />
-            <Input value={rew.note} onChange={(v) => setRew((e) => ({ ...e, note: v }))} placeholder="Lý do" style={{ maxWidth: 120 }} />
-            <Btn small kind="primary" busy={busy} onClick={async () => { if (await run('reward_paysheet_line', { id: l.id, reward: rew.reward || 0, note: rew.note }, 'Đã lưu thưởng')) setRew(null); }}>Lưu</Btn></div>
-          : <>{l.reward ? money(l.reward) : '—'}{tam && owner && <button type="button" className="link-btn small" style={{ marginLeft: 6 }} onClick={() => setRew({ id: l.id, reward: l.reward, note: l.breakdown?.reward_note || '' })}>{l.reward ? 'sửa' : 'thêm'}</button>}
-            {l.breakdown?.reward_note && <div className="cell-sub">{l.breakdown.reward_note}</div>}</>) },
+        { key: 'w', label: 'Thưởng', align: 'right', render: (l) => (l.reward ? <>{money(l.reward)}
+          {(l.breakdown?.rewards || []).map((x) => <div key={x.id} className="cell-sub">{dmy(x.reward_date)}{x.note ? ` · ${x.note}` : ''}</div>)}</> : '—') },
         { key: 't', label: 'Tổng lương', align: 'right', render: (l) => <b>{money(l.total)}</b> },
         { key: 'u', label: 'Còn cần trả', align: 'right', render: (l) => (ps?.status === 'chot' ? (l.unpaid > 0 ? money(l.unpaid) : <Pill tone="good">Đã trả</Pill>) : '—') },
         { key: 'x', label: '', render: (l) => ps?.status === 'chot' && l.unpaid > 0 && can('thu_chi') && l.expense_id

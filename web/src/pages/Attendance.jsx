@@ -284,7 +284,7 @@ function Kpis({ data, emp }) {
   );
 }
 
-function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
+function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
   const p = emp.pay; const s = emp.summary;
   if (!p) return null;
   const leave = s.leave_days ? ` (gồm ${s.leave_days} ngày nghỉ có lương)` : '';
@@ -297,14 +297,17 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
     ['Làm thêm giờ', p.overtime, `${fq(s.ot_hours)} giờ × ${money(s.ot_rate)} đ × 1,5`, p.overtime > 0],
     ['Hoa hồng', p.commission, s.share_parts ? `${s.share_parts.map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${pctText(x.share)} × ${money(x.fund)} đ`).join(' · ')} (quỹ tháng ${money(s.fund_paid)} đ, doanh thu chung ${money(s.revenue)} đ)` : `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0 || !!s.share_parts],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày T2–T6 × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
+    ...(p.rewards || []).map((r) => [`Thưởng ${dmy(r.reward_date)}`, r.amount, r.note || '', true, r.id, r]),
     ...(p.deductions || []).map((d) => [`${DED_KINDS[d.kind]} ${dmy(d.ded_date)}`, -d.amount, d.note || '', true, d.id]),
   ].filter((l) => l[3]);
   return (
     <section className="card stack-s att-pay">
       <div className="att-pay-head"><span className="small muted">{title}</span><span className="att-total">{money(p.total)} đ</span></div>
-      {lines.map(([l, v, sub, , k]) => (
-        <div key={k || l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : undefined}>{money(v)}</b></div>
+      {lines.map(([l, v, sub, , k, rw]) => (rw && onReward
+        ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
+        : <div key={k || l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
       ))}
+      {onReward && <div><Btn small icon="plus" onClick={() => onReward({})}>Thưởng</Btn> <span className="small muted">chỉ chủ cửa hàng điền; cộng vào lương tháng có ngày thưởng</span></div>}
       <div className="small muted">Tạm tính theo chấm công và doanh thu đến hôm nay; số chính thức theo bảng lương được chốt.</div>
     </section>
   );
@@ -326,6 +329,29 @@ function DeductionCard({ data, emp, onEdit }) {
       {list.length > 1 && <div className="row att-payline"><span className="grow">Tổng trừ vào lương</span><b className="bad">{money(-emp.pay.deduction)}</b></div>}
       {onEdit && <div className="small muted">Mỗi lần ứng ghi một dòng; trừ vào lương của kỳ chứa ngày ứng và hiện từng dòng trên bảng lương.</div>}
     </section>
+  );
+}
+
+// Thưởng (chủ cửa hàng): ngày, số tiền, lý do
+function RewardForm({ data, emp, row, onClose }) {
+  const { run, busy } = useAction();
+  const [f, setF] = useState({ reward_date: row.reward_date || revDefaultDate(data), amount: row.amount ?? null, note: row.note || '' });
+  const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  return (
+    <Modal title={`${row.id ? 'Sửa' : 'Thêm'} thưởng`} subtitle={emp.name} onClose={onClose} size="sm"
+      footer={<>
+        {row.id && <ConfirmBtn kind="danger" icon="trash" busy={busy} onConfirm={async () => { if (await run('delete_pay_reward', { id: row.id }, 'Đã xóa thưởng')) onClose(); }}>Xóa</ConfirmBtn>}
+        <span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
+        <Btn kind="primary" busy={busy} onClick={async () => { if (await run('save_pay_reward', { id: row.id || null, employee_id: emp.id, ...f }, 'Đã lưu thưởng')) onClose(); }}>Lưu</Btn>
+      </>}>
+      <div className="stack">
+        <div className="grid">
+          <Field label="Ngày" required><DateInput value={f.reward_date} onChange={(v) => set('reward_date', v)} /></Field>
+          <Field label="Số tiền thưởng" required><NumInput min={0} value={f.amount} onChange={(v) => set('amount', v)} /></Field>
+        </div>
+        <Field label="Lý do"><Input value={f.note} onChange={(v) => set('note', v)} placeholder="vd. vượt doanh số tháng 12" /></Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -461,7 +487,7 @@ export function MyAttendancePage() {
               { key: 'd', label: 'Ứng / trừ', align: 'right', render: (l) => (l.deduction ? <><span className="bad">{money(-l.deduction)}</span>
                 {(l.breakdown?.deductions || []).map((d) => <div key={d.id} className="cell-sub">{DED_KINDS[d.kind]} {dmy(d.ded_date)}: {money(d.amount)}{d.note ? ` · ${d.note}` : ''}</div>)}</> : '—') },
               { key: 'j', label: 'Cộng / trừ thêm', align: 'right', render: (l) => (l.adjust ? <>{money(l.adjust)}{l.breakdown?.adjust_note && <div className="cell-sub">{l.breakdown.adjust_note}</div>}</> : '—') },
-              { key: 'w', label: 'Thưởng', align: 'right', render: (l) => (l.reward ? <>{money(l.reward)}{l.breakdown?.reward_note && <div className="cell-sub">{l.breakdown.reward_note}</div>}</> : '—') },
+              { key: 'w', label: 'Thưởng', align: 'right', render: (l) => (l.reward ? <>{money(l.reward)}{(l.breakdown?.rewards || []).map((x) => <div key={x.id} className="cell-sub">{dmy(x.reward_date)}{x.note ? ` · ${x.note}` : ''}</div>)}</> : '—') },
               { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
               { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
             ]} />
@@ -620,14 +646,14 @@ function RevenueBoard({ data, onEdit }) {
 
 // ---------- TRANG CỦA CHỦ / NHÂN SỰ ----------
 export function AttendanceBoardPage(props) {
-  const { open } = useApp();
+  const { open, can } = useApp();
   const { month, setMonth, q, data } = useMonth();
   const [tab, setTab] = usePageTab(props, 'tong-hop');
   const [search, setSearch] = useState('');
   const [pick, setPick] = useState(null);
   const [setup, setSetup] = useState(false);
   const [rev, setRev] = useState(null);
-  const [ded, setDed] = useState(null);
+  const [ded, setDed] = useState(null); const [rew, setRew] = useState(null);
   const emps = data?.employees || [];
   const emp = emps.find((e) => e.id === tab);
   const rows = emps.filter((e) => match(`${e.code} ${e.name} ${e.title || ''}`, search));
@@ -688,7 +714,7 @@ export function AttendanceBoardPage(props) {
                 <Legend />
               </section>
               <div className="stack">
-                {pay && <PayCard emp={emp} title="Lương tạm tính" />}
+                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} />}
                 {pay && <DeductionCard data={data} emp={emp} onEdit={setDed} />}
                 <MilkCard data={data} emp={emp} />
                 <Kpis data={data} emp={emp} />
@@ -701,6 +727,7 @@ export function AttendanceBoardPage(props) {
       {setup && data && <SetupForm data={data} onClose={() => setSetup(false)} />}
       {rev && data && <RevenueForm data={data} row={rev} onClose={() => setRev(null)} />}
       {ded && emp && <DeductionForm data={data} emp={emp} row={ded} onClose={() => setDed(null)} />}
+      {rew && emp && <RewardForm data={data} emp={emp} row={rew} onClose={() => setRew(null)} />}
     </div>
   );
 }

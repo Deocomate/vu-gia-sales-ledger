@@ -58,7 +58,7 @@ export function att_month(p) {
       opts: { live: !!json(e.pay).live, page: !!json(e.pay).page },
       summary,
       pay: showPay ? { type: c.detail.type, rate: c.detail.rate, hourly: c.detail.hourly ?? null, base: c.base, live: c.ot, overtime: c.bonus, commission: c.commission,
-        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, deduction: c.deduction, deductions: c.detail.deductions, total: c.total } : null,
+        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, deduction: c.deduction, deductions: c.detail.deductions, reward: c.reward, rewards: c.detail.rewards, total: c.total } : null,
     };
   });
   // Phiếu lương của tháng đang xem (kỳ lương giao với tháng), không lẫn bảng lương tháng khác

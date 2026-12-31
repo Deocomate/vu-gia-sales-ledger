@@ -486,9 +486,11 @@ export function calcPay(b, emp, from, to) {
   const lateDays = new Set(ts.filter((t) => t.late).map((t) => t.work_date)).size;
   Object.assign(detail, { late_days: lateDays, milk_fund: lateDays * MILK_FEE });
   const deductions = deductionsOf(emp.id, from, to);
-  detail.deductions = deductions;
-  const r = { base, ot: live, bonus: overtime, commission, allowance: lunch + page, deduction: rnd(deductions.reduce((s, x) => s + x.amount, 0)) };
-  return { ...r, total: r.base + r.ot + r.bonus + r.commission + r.allowance - r.deduction, detail };
+  const rewards = rewardsOf(emp.id, from, to);
+  Object.assign(detail, { deductions, rewards });
+  const r = { base, ot: live, bonus: overtime, commission, allowance: lunch + page, deduction: rnd(deductions.reduce((s, x) => s + x.amount, 0)),
+    reward: rnd(rewards.reduce((s, x) => s + x.amount, 0)) };
+  return { ...r, total: r.base + r.ot + r.bonus + r.commission + r.allowance + r.reward - r.deduction, detail };
 }
 
 // ---------- ỨNG TRƯỚC / KHOẢN TRỪ LƯƠNG ----------
@@ -497,16 +499,57 @@ export const DED_KINDS = { ung_truoc: 'Ứng trước', khau_tru: 'Khoản trừ
 const deductionsOf = (employeeId, from, to) => all(`select id, ded_date, kind, amount, note from pay_deductions
   where employee_id = ? and ded_date between ? and ? order by ded_date, created_at`, employeeId, from, to);
 
-// Bảng lương tạm tính đang chứa ngày này: cập nhật luôn phần ứng / trừ của người đó (không phải bấm "Tính lại")
+const rewardsOf = (employeeId, from, to) => all(`select id, reward_date, amount, note from pay_rewards
+  where employee_id = ? and reward_date between ? and ? order by reward_date, created_at`, employeeId, from, to);
+
+// Bảng lương tạm tính đang chứa ngày này: cập nhật luôn phần ứng / trừ và thưởng của người đó (không phải bấm "Tính lại")
 function syncOpenSheets(b, employeeId, dates) {
-  const sheets = all(`select s.period_from, s.period_to, l.id, l.deduction from paysheet_lines l join paysheets s on s.id = l.paysheet_id
+  const sheets = all(`select s.period_from, s.period_to, l.id, l.deduction, l.reward from paysheet_lines l join paysheets s on s.id = l.paysheet_id
     where s.book_id = ? and s.status = 'tam' and l.employee_id = ?`, b, employeeId).filter((s) => dates.some((d) => d >= s.period_from && d <= s.period_to));
   for (const s of sheets) {
     const list = deductionsOf(employeeId, s.period_from, s.period_to);
-    const ded = rnd(list.reduce((t, x) => t + x.amount, 0));
-    run(`update paysheet_lines set deduction = ?, total = total + ? - ?, breakdown = json_set(breakdown, '$.deductions', json(?)) where id = ?`,
-      ded, s.deduction, ded, JSON.stringify(list), s.id);
+    const rw = rewardsOf(employeeId, s.period_from, s.period_to);
+    const ded = rnd(list.reduce((t, x) => t + x.amount, 0)); const rew = rnd(rw.reduce((t, x) => t + x.amount, 0));
+    run(`update paysheet_lines set deduction = ?, reward = ?, total = total + ? - ? + ? - ?, breakdown = json_set(breakdown, '$.deductions', json(?), '$.rewards', json(?)) where id = ?`,
+      ded, rew, s.deduction, ded, rew, s.reward, JSON.stringify(list), JSON.stringify(rw), s.id);
   }
+}
+
+// Thưởng: chỉ chủ cửa hàng thêm / sửa / xóa; mỗi lần một dòng, cộng vào lương của kỳ chứa ngày thưởng
+const rewardOwner = (b) => { requirePerm(b, 'quan_ly_luong'); if (!isOwner(b)) fail('Chỉ chủ cửa hàng được điền thưởng'); };
+export function save_pay_reward(p) {
+  const b = p.book_id;
+  rewardOwner(b);
+  const e = one(`select id from employees where id = ? and book_id = ?`, p.employee_id, b);
+  if (!e) fail('Không tìm thấy nhân viên');
+  const d = asDate(p.reward_date);
+  if (!d) fail('Chọn ngày');
+  const amount = rnd(num(p.amount) ?? 0);
+  if (!(amount > 0)) fail('Nhập số tiền thưởng');
+  if (lockedDay(e.id, d)) fail('Ngày này đã nằm trong bảng lương đã chốt');
+  let id = nz(p.id); const dates = [d];
+  if (id) {
+    const old = one(`select * from pay_rewards where id = ? and book_id = ?`, id, b);
+    if (!old || old.employee_id !== e.id) fail('Không tìm thấy khoản thưởng');
+    if (lockedDay(e.id, old.reward_date)) fail('Khoản thưởng này đã nằm trong bảng lương đã chốt');
+    run(`update pay_rewards set reward_date = ?, amount = ?, note = ? where id = ?`, d, amount, trimNz(p.note), id);
+    dates.push(old.reward_date);
+  } else {
+    id = uuid();
+    insert('pay_rewards', { id, book_id: b, employee_id: e.id, reward_date: d, amount, note: trimNz(p.note), created_by: ctx.uid, created_at: nowIso() });
+  }
+  syncOpenSheets(b, e.id, dates);
+  return { id };
+}
+
+export function delete_pay_reward(p) {
+  const r = one(`select * from pay_rewards where id = ?`, p.id);
+  if (!r) fail('Không tìm thấy khoản thưởng');
+  rewardOwner(r.book_id);
+  if (lockedDay(r.employee_id, r.reward_date)) fail('Khoản thưởng này đã nằm trong bảng lương đã chốt');
+  run(`delete from pay_rewards where id = ?`, r.id);
+  syncOpenSheets(r.book_id, r.employee_id, [r.reward_date]);
+  return { ok: true };
 }
 
 export function save_pay_deduction(p) {
@@ -554,7 +597,7 @@ function fillLines(b, ps, ids) {
   for (const e of emps) {
     const c = calcPay(b, e, ps.period_from, ps.period_to);
     insert('paysheet_lines', { id: uuid(), paysheet_id: ps.id, book_id: b, employee_id: e.id, base: c.base, ot: c.ot, bonus: c.bonus, commission: c.commission,
-      allowance: c.allowance, deduction: c.deduction, adjust: 0, total: c.total, breakdown: c.detail });
+      allowance: c.allowance, deduction: c.deduction, reward: c.reward, adjust: 0, total: c.total, breakdown: c.detail });
   }
   return emps.length;
 }
@@ -579,33 +622,18 @@ const openSheet = (id) => {
   return ps;
 };
 
-// Tính lại theo chấm công / doanh số mới nhất (chỉ khi còn tạm tính); giữ khoản cộng/trừ tay và thưởng
+// Tính lại theo chấm công / doanh số mới nhất (chỉ khi còn tạm tính); giữ khoản cộng/trừ tay (thưởng lấy lại từ các lần thưởng đã ghi)
 export function recalc_paysheet(p) {
   const ps = openSheet(p.id);
   if (ps.status !== 'tam') fail('Bảng lương đã chốt hoặc đã hủy');
-  const adj = Object.fromEntries(all(`select employee_id, adjust, reward, breakdown from paysheet_lines where paysheet_id = ?`, ps.id).map((l) => [l.employee_id, l]));
+  const adj = Object.fromEntries(all(`select employee_id, adjust, breakdown from paysheet_lines where paysheet_id = ?`, ps.id).map((l) => [l.employee_id, l]));
   const n = fillLines(ps.book_id, ps, Object.keys(adj).length ? Object.keys(adj) : null);
   for (const [eid, l] of Object.entries(adj)) {
-    if (!l.adjust && !l.reward) continue;
-    const bd = json(l.breakdown);
-    run(`update paysheet_lines set adjust = ?, reward = ?, total = total + ? + ?, breakdown = json_set(breakdown, '$.adjust_note', ?, '$.reward_note', ?)
-      where paysheet_id = ? and employee_id = ?`, l.adjust, l.reward, l.adjust, l.reward, bd.adjust_note ?? null, bd.reward_note ?? null, ps.id, eid);
+    if (!l.adjust) continue;
+    const note = json(l.breakdown).adjust_note ?? null;
+    run(`update paysheet_lines set adjust = ?, total = total + ?, breakdown = json_set(breakdown, '$.adjust_note', ?) where paysheet_id = ? and employee_id = ?`, l.adjust, l.adjust, note, ps.id, eid);
   }
   return { lines: n };
-}
-
-// Thưởng của từng người trong bảng lương tạm tính: chỉ chủ cửa hàng điền; cộng vào tổng lương
-export function reward_paysheet_line(p) {
-  const l = one(`select l.*, s.status, s.book_id as b from paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.id = ?`, p.id);
-  if (!l) fail('Không tìm thấy dòng bảng lương');
-  requirePerm(l.b, 'quan_ly_luong');
-  if (!isOwner(l.b)) fail('Chỉ chủ cửa hàng được điền thưởng');
-  if (l.status !== 'tam') fail('Bảng lương đã chốt hoặc đã hủy');
-  const r = rnd(num(p.reward) ?? 0);
-  if (r < 0) fail('Thưởng không được âm');
-  const total = l.total - l.reward + r;
-  run(`update paysheet_lines set reward = ?, total = ?, breakdown = json_set(breakdown, '$.reward_note', ?) where id = ?`, r, total, trimNz(p.note), l.id);
-  return { total };
 }
 
 export function adjust_paysheet_line(p) {
