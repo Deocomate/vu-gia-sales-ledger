@@ -215,24 +215,27 @@ export function writeTimesheet(b, p) {
   const hourly = cleanPay(json(e.pay)).type === 'gio';
   const h = hourly ? hourFields(p) : { check_in: null, check_out: null, live: [], page_duty: 0, hours: null };
   let status = p.status || 'di_lam';
+  // Giờ làm thêm của ngày (tính lương × 1,5); không gửi thì giữ số đã ghi
+  const ex = one(`select id, ot_hours from timesheets where employee_id = ? and work_date = ? order by shift_id is not null limit 1`, e.id, d);
+  const ot = p.ot_hours === undefined ? ex?.ot_hours || 0 : rnd(num(p.ot_hours) ?? 0, 2);
+  if (!(ot >= 0 && ot <= 24)) fail('Giờ làm thêm từ 0 đến 24');
   if (hourly) {
     if (h.check_in) status = 'di_lam';
     else if (!['nghi_phep', 'nghi_khong_phep'].includes(status)) {
-      if (!h.live.length && !h.page_duty) fail('Nhập giờ vào ca, giờ live hoặc đánh dấu trực page');
+      if (!h.live.length && !h.page_duty && !ot) fail('Nhập giờ vào ca, giờ live, giờ làm thêm hoặc đánh dấu trực page');
       status = 'nghi_khong_phep';
     }
   }
   if (!TS_STATUSES.includes(status)) fail('Trạng thái chấm công không hợp lệ');
   if (lockedDay(e.id, d)) fail('Ngày này đã nằm trong bảng lương đã chốt');
   const working = WORK_STATUSES.includes(status);
-  const f = { status, check_in: h.check_in, check_out: h.check_out, ot_hours: 0, late_minutes: 0, early_minutes: 0, note: p.note ?? null,
+  const f = { status, check_in: h.check_in, check_out: h.check_out, ot_hours: ot, late_minutes: 0, early_minutes: 0, note: p.note ?? null,
     self_marked: e.user_id && e.user_id === ctx.uid ? 1 : 0, no_lunch: working && p.lunch !== true ? 1 : 0, hours: hourly ? h.hours : dayHours(status),
     live: JSON.stringify(h.live), page_duty: h.page_duty };
   // Mỗi người một dòng mỗi ngày (dòng cũ có ca vẫn được dùng lại)
-  const ex = one(`select id from timesheets where employee_id = ? and work_date = ? order by shift_id is not null limit 1`, e.id, d);
   if (ex) {
-    run(`update timesheets set status = ?, check_in = ?, check_out = ?, ot_hours = 0, late_minutes = 0, early_minutes = 0, note = ?, hours = ?, self_marked = ?, no_lunch = ?,
-      live = ?, page_duty = ? where id = ?`, f.status, f.check_in, f.check_out, f.note, f.hours, f.self_marked, f.no_lunch, f.live, f.page_duty, ex.id);
+    run(`update timesheets set status = ?, check_in = ?, check_out = ?, ot_hours = ?, late_minutes = 0, early_minutes = 0, note = ?, hours = ?, self_marked = ?, no_lunch = ?,
+      live = ?, page_duty = ? where id = ?`, f.status, f.check_in, f.check_out, f.ot_hours, f.note, f.hours, f.self_marked, f.no_lunch, f.live, f.page_duty, ex.id);
     return { id: ex.id };
   }
   const id = uuid();
@@ -408,7 +411,9 @@ function hourPay(st, pay, ts, from, to) {
 
 // Cột của dòng bảng lương: base = lương chính (theo công hoặc theo giờ), ot = tiền live, commission = hoa hồng,
 // allowance = ăn trưa + phụ cấp fanpage, deduction = ứng trước + khoản trừ ghi trong kỳ (từng lần ở detail.deductions);
-// bonus luôn 0; cộng / trừ tay khi duyệt bảng lương ghi ở adjust.
+// bonus = tiền làm thêm giờ = tổng giờ làm thêm × lương giờ × 1,5 (lương tháng: lương giờ = mức lương ÷ ngày công chuẩn ÷ 8);
+// cộng / trừ tay khi duyệt bảng lương ghi ở adjust.
+export const OT_FACTOR = 1.5;
 export function calcPay(b, emp, from, to) {
   const st = staffSettings(b); const pay = cleanPay(json(emp.pay));
   const ts = all(`select * from timesheets where employee_id = ? and work_date between ? and ?`, emp.id, from, to);
@@ -438,10 +443,14 @@ export function calcPay(b, emp, from, to) {
     base = h.base; live = h.live_day + h.live_night; page = h.page;
     Object.assign(detail, { hourly: pay.hourly, ...h, base: undefined });
   }
+  const otHours = rnd(ts.reduce((s, t) => s + (t.ot_hours || 0), 0), 2);
+  const otRate = pay.type === 'gio' ? pay.hourly : rnd(pay.rate / stdDays / 8, 2);
+  const overtime = rnd(otHours * otRate * OT_FACTOR);
+  Object.assign(detail, { ot_hours: otHours, ot_rate: otRate, ot_amount: overtime });
   const deductions = deductionsOf(emp.id, from, to);
   detail.deductions = deductions;
-  const r = { base, ot: live, bonus: 0, commission, allowance: lunch + page, deduction: rnd(deductions.reduce((s, x) => s + x.amount, 0)) };
-  return { ...r, total: r.base + r.ot + r.commission + r.allowance - r.deduction, detail };
+  const r = { base, ot: live, bonus: overtime, commission, allowance: lunch + page, deduction: rnd(deductions.reduce((s, x) => s + x.amount, 0)) };
+  return { ...r, total: r.base + r.ot + r.bonus + r.commission + r.allowance - r.deduction, detail };
 }
 
 // ---------- ỨNG TRƯỚC / KHOẢN TRỪ LƯƠNG ----------

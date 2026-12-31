@@ -67,7 +67,7 @@ function cellInfo(data, emp, date) {
     return expected(date) ? { cls: 'none', text: 'Chưa chấm' } : { cls: 'rest', text: 'Nghỉ' };
   }
   const main = rows.find((r) => WORKING.includes(r.status)) || rows[0];
-  const flags = { self: rows.some((r) => r.self_marked), note: rows.some((r) => r.note) };
+  const flags = { self: rows.some((r) => r.self_marked), note: rows.some((r) => r.note), ot: rows.reduce((s, r) => s + (r.ot_hours || 0), 0) };
   if (isHourly(emp)) {
     if (main.check_in) return { cls: main.check_out ? 'work' : 'half', text: main.check_out ? `${fq(Math.round(main.hours * 10) / 10)} giờ` : `Vào ${main.check_in}`, ...flags };
     if (main.page_duty || main.live?.length) return { cls: 'paid', text: main.page_duty ? 'Trực page' : 'Live', ...flags };
@@ -90,11 +90,11 @@ function MonthGrid({ data, emp, onPick }) {
         return (
           <button key={d} type="button" role="gridcell" disabled={d > data.today}
             className={`att-cell st-${c.cls}${d === data.today ? ' today' : ''}${dow(d) === 0 ? ' sun' : ''}`}
-            aria-label={`${dayName(d)}: ${c.text || 'chưa tới'}${c.self ? ', nhân viên tự chấm' : ''}${lk ? ', kỳ lương đã chốt' : ''}`}
+            aria-label={`${dayName(d)}: ${c.text || 'chưa tới'}${c.ot ? `, làm thêm ${fq(c.ot)} giờ` : ''}${c.self ? ', nhân viên tự chấm' : ''}${lk ? ', kỳ lương đã chốt' : ''}`}
             onClick={() => onPick(d)}>
             <span className="att-top">
               <span className="att-day">{Number(d.slice(8))}{lk && <Icon name="lock" size={11} />}</span>
-              <span className="att-flags" aria-hidden="true">{c.self && <i className="f-self" title="Nhân viên tự chấm">T</i>}{c.note && <i title="Có ghi chú">…</i>}</span>
+              <span className="att-flags" aria-hidden="true">{c.self && <i className="f-self" title="Nhân viên tự chấm">T</i>}{c.ot > 0 && <i title={`Làm thêm ${fq(c.ot)} giờ`}>+{fq(c.ot)}g</i>}{c.note && <i title="Có ghi chú">…</i>}</span>
             </span>
             {marked && <span className="att-mark" aria-hidden="true" />}
             <span className="att-text">{c.text}</span>
@@ -109,7 +109,7 @@ function Legend() {
   return (
     <div className="att-legend small muted">
       {Object.values(ST).map((s) => <span key={s.cls} className={`st-${s.cls}`}><span className="att-mark" />{s.cell}</span>)}
-      <span><i className="f-self">T</i> nhân viên tự chấm</span><span><Icon name="lock" size={11} /> kỳ lương đã chốt</span>
+      <span><i className="f-self">T</i> nhân viên tự chấm</span><span><i>+2g</i> giờ làm thêm</span><span><Icon name="lock" size={11} /> kỳ lương đã chốt</span>
     </div>
   );
 }
@@ -126,7 +126,8 @@ function HourDayEditor({ data, emp, date, onClose }) {
   const cur = entriesOf(data, emp.id, date)[0] || null;
   const liveOf = (t) => (cur?.live || []).find((x) => x.t === t) || {};
   const [f, setF] = useState({ check_in: cur?.check_in || '', check_out: cur?.check_out || '', dIn: liveOf('D').in || '', dOut: liveOf('D').out || '',
-    nIn: liveOf('N').in || '', nOut: liveOf('N').out || '', page_duty: !!cur?.page_duty, note: cur?.note || '' });
+    nIn: liveOf('N').in || '', nOut: liveOf('N').out || '', page_duty: !!cur?.page_duty, note: cur?.note || '', ot: cur?.ot_hours || null });
+  const otEdit = !!data.can_manage;
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const send = async (body, msg) => {
@@ -134,7 +135,7 @@ function HourDayEditor({ data, emp, date, onClose }) {
     try { await rpc('att_save_day', { employee_id: emp.id, work_date: date, ...body }); refresh(); toast(msg); onClose(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const save = () => send({ status: 'di_lam', check_in: f.check_in || null, check_out: f.check_out || null, page_duty: f.page_duty, note: f.note || null,
-    live: [{ t: 'D', in: f.dIn, out: f.dOut }, { t: 'N', in: f.nIn, out: f.nOut }] }, 'Đã lưu giờ làm');
+    ...(otEdit ? { ot_hours: f.ot || 0 } : {}), live: [{ t: 'D', in: f.dIn, out: f.dOut }, { t: 'N', in: f.nIn, out: f.nOut }] }, 'Đã lưu giờ làm');
   const T = (k, label) => <Field label={label}><Input type="time" value={f[k]} disabled={!!lk} onChange={(v) => set(k, v)} /></Field>;
   return (
     <Modal title={dayName(date)} subtitle={`${emp.name} · lương theo giờ${cur ? ` · ${cur.self_marked ? 'nhân viên tự chấm' : 'quản lý chấm'}` : ' · chưa chấm'}`} onClose={onClose} size="sm"
@@ -147,11 +148,24 @@ function HourDayEditor({ data, emp, date, onClose }) {
         <div className="grid">{T('check_in', 'Vào ca')}{T('check_out', 'Ra ca')}</div>
         {emp.opts?.live && <div className="grid">{T('dIn', 'Live trưa: bắt đầu')}{T('dOut', 'Live trưa: kết thúc')}{T('nIn', 'Live tối: bắt đầu')}{T('nOut', 'Live tối: kết thúc')}</div>}
         {emp.opts?.page && <Check checked={f.page_duty} disabled={!!lk} onChange={(v) => set('page_duty', v)}>Trực page cả ngày <span className="muted small">— ngày nghỉ ca (không vào ca) vẫn trực page từ sáng</span></Check>}
+        <OtField emp={emp} value={f.ot} edit={otEdit} disabled={!!lk} onChange={(v) => set('ot', v)} />
         <Field label="Ghi chú"><Input value={f.note} onChange={(v) => set('note', v)} disabled={!!lk} placeholder="vd. đổi ca, về sớm…" /></Field>
         <div className="small muted">Để trống giờ ra nếu chưa ra ca. Live trùng giờ ca chính chỉ trả phần chênh lệch giá live so với lương giờ.</div>
         {err && <Note tone="bad">{err}</Note>}
       </div>
     </Modal>
+  );
+}
+
+// Giờ làm thêm của ngày: người quản lý lương nhập, nhân viên chỉ xem; tiền = giờ × lương giờ × 1,5
+function OtField({ emp, value, edit, disabled, onChange, onBlur }) {
+  const rate = emp.summary?.ot_rate;
+  const hint = rate ? `× ${money(rate)} đ/giờ × 1,5${value ? ` = ${money(Math.round(value * rate * 1.5))} đ` : ''}` : 'Tính lương × 1,5 lương giờ';
+  if (!edit) return value ? <div className="small muted">Làm thêm {fq(value)} giờ</div> : null;
+  return (
+    <div onBlur={onBlur}><Field label="Giờ làm thêm" hint={hint}>
+      <NumInput money={false} value={value} onChange={onChange} disabled={disabled} min={0} max={24} suffix="giờ" placeholder="vd. 2 hoặc 1,5" />
+    </Field></div>
   );
 }
 
@@ -165,7 +179,8 @@ function StatusDayEditor({ data, emp, date, onClose }) {
   // Ăn trưa mặc định không tick: quản lý tick những ngày được hỗ trợ
   const lunchOf = (r) => !!r && WORKING.includes(r.status) && !r.no_lunch;
   const [lunch, setLunch] = useState(lunchOf(cur));
-  useEffect(() => { setNote(cur?.note || ''); setLunch(lunchOf(cur)); }, [cur?.id]);
+  const [ot, setOt] = useState(cur?.ot_hours || null);
+  useEffect(() => { setNote(cur?.note || ''); setLunch(lunchOf(cur)); setOt(cur?.ot_hours || null); }, [cur?.id]);
   const lunchRate = emp.summary.lunch_rate || 0;
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [undo, setUndo] = useState(null);
   const working = !cur || WORKING.includes(cur.status);
@@ -202,6 +217,8 @@ function StatusDayEditor({ data, emp, date, onClose }) {
         {lunchRate > 0 && working && (self
           ? cur && <div className="small muted">{cur.no_lunch ? 'Ngày này không tính hỗ trợ ăn trưa' : `Ngày này có hỗ trợ ăn trưa (${money(lunchRate)} đ)`}</div>
           : <div className="att-lunch"><Check checked={lunch} disabled={!!lk || busy} onChange={toggleLunch}>Hỗ trợ ăn trưa <b>({money(lunchRate)} đ)</b></Check></div>)}
+        <OtField emp={emp} value={ot} edit={!!data.can_manage} disabled={!!lk} onChange={setOt}
+          onBlur={() => { if ((+ot || 0) !== (cur?.ot_hours || 0)) save({ ot_hours: +ot || 0 }, ot ? `Làm thêm ${fq(+ot)} giờ` : 'Bỏ giờ làm thêm'); }} />
         <Field label="Ghi chú" hint={cur ? 'Lưu khi rời ô' : 'Lưu cùng lúc bấm chấm'}>
           <Input value={note} onChange={setNote} disabled={!!lk} placeholder="vd. đi khám, việc riêng…"
             onBlur={() => { if (cur && (note || '') !== (cur.note || '')) save({}, 'Ghi chú'); }} />
@@ -253,6 +270,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
       : ['Lương theo công', p.base, `${money(p.rate)} ÷ ${s.std_days} công × ${fq(s.paid_days)} công${leave}`, true],
     ['Live', p.live, `trưa ${fq(s.live_day_hours)} giờ · tối ${fq(s.live_night_hours)} giờ`, hourly && (p.live > 0 || emp.opts?.live)],
     ['Phụ cấp fanpage', p.page, s.page_off ? `${money(s.page_base)} đ + ${s.page_off_days} ngày nghỉ ca trực page (${fq(s.page_off_hours)} giờ × ${money(s.page_rate)} đ)` : `${money(s.page_base)} đ / tháng`, p.page > 0],
+    ['Làm thêm giờ', p.overtime, `${fq(s.ot_hours)} giờ × ${money(s.ot_rate)} đ × 1,5`, p.overtime > 0],
     ['Hoa hồng', p.commission, `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày T2–T6 × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
     ...(p.deductions || []).map((d) => [`${DED_KINDS[d.kind]} ${dmy(d.ded_date)}`, -d.amount, d.note || '', true, d.id]),
@@ -412,7 +430,8 @@ export function MyAttendancePage() {
               { key: 'c', label: 'Bảng lương', render: (l) => <><div className="cell-main">{l.name}</div><div className="cell-sub">{l.code} · {dmy(l.period_from)} – {dmy(l.period_to)}</div></> },
               { key: 'b', label: 'Lương chính', align: 'right', render: (l) => money(l.base) },
               { key: 'o', label: 'Live', align: 'right', render: (l) => money(l.ot) },
-              { key: 'r', label: 'Hoa hồng', align: 'right', render: (l) => money(l.commission + l.bonus) },
+              { key: 'ot', label: 'Làm thêm', align: 'right', render: (l) => (l.bonus ? money(l.bonus) : '—') },
+              { key: 'r', label: 'Hoa hồng', align: 'right', render: (l) => money(l.commission) },
               { key: 'a', label: 'Phụ cấp', align: 'right', render: (l) => money(l.allowance) },
               { key: 'd', label: 'Ứng / trừ', align: 'right', render: (l) => (l.deduction ? <><span className="bad">{money(-l.deduction)}</span>
                 {(l.breakdown?.deductions || []).map((d) => <div key={d.id} className="cell-sub">{DED_KINDS[d.kind]} {dmy(d.ded_date)}: {money(d.amount)}{d.note ? ` · ${d.note}` : ''}</div>)}</> : '—') },
@@ -588,11 +607,11 @@ export function AttendanceBoardPage(props) {
   const rows = emps.filter((e) => match(`${e.code} ${e.name} ${e.title || ''}`, search));
   const pay = !!data?.can_pay;
   const view = emp ? 'nguoi' : pay && tab === 'doanh-thu' ? 'doanh-thu' : 'tong-hop';
-  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, missing: missingDays(data, e.id), commission: e.pay?.commission, live: e.pay?.live, page: e.pay?.page, total: e.pay?.total })), columns: [
+  const xlsx = () => exportXlsx(`bang-cong-${month}.xlsx`, [{ name: `Công ${month}`, rows: emps.map((e) => ({ code: e.code, name: e.name, ...e.summary, missing: missingDays(data, e.id), commission: e.pay?.commission, overtime: e.pay?.overtime, live: e.pay?.live, page: e.pay?.page, total: e.pay?.total })), columns: [
     { key: 'code', label: 'Mã' }, { key: 'name', label: 'Nhân viên' }, { key: 'days', label: 'Ngày đi làm' }, { key: 'half_days', label: 'Trong đó nửa ngày' },
     { key: 'leave_days', label: 'Nghỉ có phép có lương' }, { key: 'absent_days', label: 'Nghỉ có phép không lương' }, { key: 'paid_days', label: 'Công tính lương' }, { key: 'missing', label: 'Ngày chưa chấm' },
-    { key: 'hours', label: 'Giờ ca (lương giờ)' }, { key: 'live_day_hours', label: 'Giờ live trưa' }, { key: 'live_night_hours', label: 'Giờ live tối' },
-    ...(pay ? [{ key: 'share', label: 'Tỷ trọng hoa hồng %' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'live', label: 'Tiền live' }, { key: 'page', label: 'Phụ cấp fanpage' },
+    { key: 'hours', label: 'Giờ ca (lương giờ)' }, { key: 'live_day_hours', label: 'Giờ live trưa' }, { key: 'live_night_hours', label: 'Giờ live tối' }, { key: 'ot_hours', label: 'Giờ làm thêm' },
+    ...(pay ? [{ key: 'share', label: 'Tỷ trọng hoa hồng %' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'live', label: 'Tiền live' }, { key: 'overtime', label: 'Tiền làm thêm' }, { key: 'page', label: 'Phụ cấp fanpage' },
       { key: 'lunch_amount', label: 'Ăn trưa' }, { key: 'total', label: 'Lương tạm tính' }] : [])] }]);
   return (
     <div className="stack">
@@ -624,6 +643,7 @@ export function AttendanceBoardPage(props) {
                     : <><b>{fq(e.summary.paid_days)} công</b>{e.summary.half_days ? <div className="cell-sub">{e.summary.half_days} nửa ngày</div> : null}</>) },
                   { key: 'p', label: 'Nghỉ có lương', align: 'right', render: (e) => e.summary.leave_days || '—' },
                   { key: 'k', label: 'Nghỉ không lương', align: 'right', render: (e) => e.summary.absent_days || '—' },
+                  { key: 'o', label: 'Làm thêm', align: 'right', render: (e) => (e.summary.ot_hours ? <>{fq(e.summary.ot_hours)} giờ{pay && <div className="cell-sub">{money(e.pay.overtime)}</div>}</> : '—') },
                   { key: 'm', label: 'Chưa chấm', align: 'right', render: (e) => { const n = missingDays(data, e.id); return n ? <span className="bad">{n} ngày</span> : <span className="good">Đủ</span>; } },
                   ...(pay ? [{ key: 'r', label: 'Hoa hồng', align: 'right', render: (e) => (e.summary.share ? <>{money(e.pay.commission)}<div className="cell-sub">{pctText(e.summary.share)}</div></> : '—') },
                     { key: 't', label: 'Lương tạm tính', align: 'right', render: (e) => <b>{money(e.pay.total)}</b> }] : []),

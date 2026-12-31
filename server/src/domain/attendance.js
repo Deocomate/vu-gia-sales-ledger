@@ -37,7 +37,7 @@ export function att_month(p) {
       order by active desc, code`, b, from, to)
     : me ? [me] : [];
   const ids = emps.map((e) => e.id);
-  const entries = ids.length ? all(`select id, employee_id, work_date, status, note, self_marked, no_lunch, check_in, check_out, hours, live, page_duty from timesheets
+  const entries = ids.length ? all(`select id, employee_id, work_date, status, note, self_marked, no_lunch, check_in, check_out, hours, ot_hours, live, page_duty from timesheets
     where employee_id in ${inList(ids)} and work_date between ? and ? order by work_date`, ...ids, from, to).map((t) => ({ ...t, live: json(t.live, []) })) : [];
   const locks = ids.length ? all(`select l.employee_id, s.period_from, s.period_to, s.code from paysheet_lines l join paysheets s on s.id = l.paysheet_id
     where s.status = 'chot' and s.period_from <= ? and s.period_to >= ? and l.employee_id in ${inList(ids)}`, to, from, ...ids) : [];
@@ -45,7 +45,7 @@ export function att_month(p) {
   const revenues = owner ? all(`select id, rev_date, amount, note from team_revenues where book_id = ? and rev_date between ? and ? order by rev_date desc, created_at desc`, b, from, to) : [];
   const orders = owner ? revenueOrders(b, from, to) : [];
   const parts = owner || me ? revenueParts(b, from, to) : null;
-  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions'];
+  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions', 'ot_rate', 'ot_amount'];
   const people = emps.map((e) => {
     const c = calcPay(b, e, from, to);
     const mine = entries.filter((t) => t.employee_id === e.id);
@@ -57,7 +57,7 @@ export function att_month(p) {
       // Lương theo giờ: có ô live / trực page khi chấm (không lộ số tiền)
       opts: { live: !!json(e.pay).live, page: !!json(e.pay).page },
       summary,
-      pay: showPay ? { type: c.detail.type, rate: c.detail.rate, hourly: c.detail.hourly ?? null, base: c.base, live: c.ot, commission: c.commission,
+      pay: showPay ? { type: c.detail.type, rate: c.detail.rate, hourly: c.detail.hourly ?? null, base: c.base, live: c.ot, overtime: c.bonus, commission: c.commission,
         lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, deduction: c.deduction, deductions: c.detail.deductions, total: c.total } : null,
     };
   });
@@ -90,8 +90,9 @@ export function att_save_day(p) {
   // Nhân viên không tự đổi tick ăn trưa (ảnh hưởng tiền lương): giữ nguyên như quản lý đã chấm; ngày mới mặc định không tick
   const keepLunch = !!prev && WORK_STATUSES.includes(prev.status) && !prev.no_lunch;
   const lunch = self || typeof p.lunch !== 'boolean' ? keepLunch : p.lunch;
+  // Giờ làm thêm (ảnh hưởng tiền lương) chỉ người quản lý lương ghi; nhân viên tự chấm thì giữ nguyên
   return writeTimesheet(b, { employee_id: p.employee_id, work_date: d, status: p.status, note: p.note ?? prev?.note ?? null, lunch,
-    check_in: p.check_in, check_out: p.check_out, live: p.live, page_duty: p.page_duty });
+    ot_hours: self ? undefined : p.ot_hours, check_in: p.check_in, check_out: p.check_out, live: p.live, page_duty: p.page_duty });
 }
 
 export function att_delete(p) {

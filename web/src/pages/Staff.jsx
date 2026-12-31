@@ -194,7 +194,7 @@ export function PaysheetNewForm({ onClose }) {
         <Field label="Từ ngày"><DateInput value={r.from} onChange={(v) => setR((s) => ({ ...s, from: v }))} /></Field>
         <Field label="Đến ngày"><DateInput value={r.to} onChange={(v) => setR((s) => ({ ...s, to: v }))} /></Field>
       </div>
-      <Note>Lương tính cho tất cả nhân viên đang làm việc: lương theo công hoặc theo giờ (+ live, phụ cấp fanpage) + hoa hồng theo tỷ trọng trên quỹ của kỳ + ăn trưa − ứng trước / khoản trừ trong kỳ. Bảng lương tạm tính có thể tính lại khi bổ sung chấm công hoặc doanh thu.</Note>
+      <Note>Lương tính cho tất cả nhân viên đang làm việc: lương theo công hoặc theo giờ (+ live, phụ cấp fanpage) + làm thêm giờ (× 1,5 lương giờ) + hoa hồng theo tỷ trọng trên quỹ của kỳ + ăn trưa − ứng trước / khoản trừ trong kỳ. Bảng lương tạm tính có thể tính lại khi bổ sung chấm công hoặc doanh thu.</Note>
     </Modal>
   );
 }
@@ -206,6 +206,7 @@ const breakdownText = (b) => [
     : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
       b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
   (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung ${money(b.revenue)})` : '',
+  b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',
   b.lunch_amount ? `ăn trưa ${b.lunch_days} ngày` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',
 ].filter(Boolean).join(' · ');
 
@@ -222,7 +223,7 @@ export function PaysheetDetail({ id, onClose }) {
   const ps = s.data?.[0];
   const tam = ps?.status === 'tam';
   const cols = [{ key: 'employee_code', label: 'Mã NV' }, { key: 'employee_name', label: 'Tên' }, { key: 'base', label: 'Lương chính' }, { key: 'ot', label: 'Live' },
-    { key: 'commission', label: 'Hoa hồng' }, { key: 'allowance', label: 'Phụ cấp (ăn trưa, fanpage)' }, { key: 'deduction', label: 'Ứng trước / khoản trừ' }, { key: 'deduction_detail', label: 'Chi tiết ứng / trừ' }, { key: 'adjust', label: 'Cộng/trừ thêm' }, { key: 'total', label: 'Tổng lương' }, { key: 'paid', label: 'Đã trả' }, { key: 'unpaid', label: 'Còn cần trả' }];
+    { key: 'bonus', label: 'Làm thêm giờ' }, { key: 'commission', label: 'Hoa hồng' }, { key: 'allowance', label: 'Phụ cấp (ăn trưa, fanpage)' }, { key: 'deduction', label: 'Ứng trước / khoản trừ' }, { key: 'deduction_detail', label: 'Chi tiết ứng / trừ' }, { key: 'adjust', label: 'Cộng/trừ thêm' }, { key: 'total', label: 'Tổng lương' }, { key: 'paid', label: 'Đã trả' }, { key: 'unpaid', label: 'Còn cần trả' }];
   return (
     <Modal title={ps ? `${ps.code} · ${ps.name}` : 'Bảng lương'} subtitle={ps ? `Kỳ ${dmy(ps.period_from)} – ${dmy(ps.period_to)} · ${ps.status_label}` : ''} onClose={onClose} size="xl"
       footer={ps && <>
@@ -243,7 +244,8 @@ export function PaysheetDetail({ id, onClose }) {
         { key: 'n', label: 'Nhân viên', render: (l) => <><div className="cell-main">{l.employee_name}</div><div className="cell-sub">{breakdownText(l.breakdown || {})}</div></> },
         { key: 'b', label: 'Lương chính', align: 'right', render: (l) => money(l.base) },
         { key: 'o', label: 'Live', align: 'right', render: (l) => money(l.ot) },
-        { key: 'h', label: 'Hoa hồng', align: 'right', render: (l) => money(l.commission + l.bonus) },
+        { key: 'ot', label: 'Làm thêm', align: 'right', render: (l) => (l.bonus ? <>{money(l.bonus)}<div className="cell-sub">{fq(l.breakdown?.ot_hours ?? 0)} giờ</div></> : '—') },
+        { key: 'h', label: 'Hoa hồng', align: 'right', render: (l) => money(l.commission) },
         { key: 'a', label: 'Phụ cấp', align: 'right', render: (l) => money(l.allowance) },
         { key: 'd', label: 'Ứng / trừ', align: 'right', render: (l) => (l.deduction ? <><span className="bad">{money(-l.deduction)}</span>
           {(l.breakdown?.deductions || []).map((d) => <div key={d.id} className="cell-sub">{DED_LABEL[d.kind]} {dmy(d.ded_date)}: {money(d.amount)}{d.note ? ` · ${d.note}` : ''}</div>)}</> : '—') },
