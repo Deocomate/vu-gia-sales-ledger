@@ -202,6 +202,13 @@ const ovs = await api.call('create_paysheet', { book_id: VG, from: '2026-11-01',
 const ol = (await api.q('paysheet_lines', VG, [['paysheet_id', 'eq', ovs.id]])).find((l) => l.employee_id === TM.id);
 C('Bảng lương ghi tiền làm thêm và cộng vào tổng', [ol.bonus, ol.total], [150000, ol.base + ol.commission + ol.allowance + 150000 - ol.deduction]);
 await api.call('cancel_paysheet', { book_id: VG, id: ovs.id });
+// Quỹ trà sữa: mỗi ngày đi muộn 50.000 đ, chỉ đếm (không trừ lương); không gửi cờ thì giữ nguyên
+const before = om.pay.total;
+for (const d of ['2026-11-24', '2026-11-25']) await api.call('att_save_day', { book_id: VG, employee_id: TM.id, work_date: d, status: 'di_lam', late: true });
+await api.call('att_save_day', { book_id: VG, employee_id: TM.id, work_date: '2026-11-25', status: 'di_lam', note: 'sửa ghi chú' });
+const mk = await api.call('att_month', { book_id: VG, month: '2026-11' });
+const mm = mk.employees.find((e) => e.id === TM.id);
+C('Đi muộn 2 lần = 100.000 đ quỹ trà sữa, lương không đổi', [mm.summary.late_days, mm.summary.milk_fund, mk.milk_total, mm.pay.total], [2, 100000, 100000, before]);
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);
 
 G('Quyền');

@@ -206,6 +206,7 @@ const breakdownText = (b) => [
     : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
       b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
   (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung ${money(b.revenue)})` : '',
+  b.late_days ? `đi muộn ${b.late_days} lần (quỹ trà sữa ${money(b.milk_fund)}, không trừ lương)` : '',
   b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',
   b.lunch_amount ? `ăn trưa ${b.lunch_days} ngày` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',
 ].filter(Boolean).join(' · ');
