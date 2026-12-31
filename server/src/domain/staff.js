@@ -364,6 +364,39 @@ export function set_commission_share(p) {
   return { share: pay.share, rev_to: pay.rev_to || null };
 }
 
+// Tỷ trọng hoa hồng trong một tháng nhìn theo giai đoạn: mức hưởng từ ngày đầu tháng + các mức đổi trong tháng
+export function sharePlan(payRaw, from, to) {
+  const pay = cleanPay(json(payRaw));
+  const steps = pay.share_steps || [];
+  return { start: [...steps].reverse().find((x) => x.from <= from)?.share ?? pay.share, steps: steps.filter((x) => x.from > from && x.from <= to) };
+}
+
+// Điền tỷ trọng hoa hồng theo giai đoạn của một tháng (từ bảng chấm công): mức từ đầu tháng + các mức đổi từ ngày trong tháng,
+// kèm ngày chốt doanh thu. Mức đổi của các tháng khác giữ nguyên; mức đầu tháng khác mức đang hưởng thì ghi thành một mức đổi từ ngày 1.
+export function set_commission_periods(p) {
+  const b = p.book_id;
+  requirePerm(b, 'quan_ly_luong');
+  const e = one(`select id, pay from employees where id = ? and book_id = ?`, p.employee_id, b);
+  if (!e) fail('Không tìm thấy nhân viên');
+  const from = asDate(p.from); const to = asDate(p.to);
+  if (!from || !to || to < from) fail('Thiếu tháng cần đặt hoa hồng');
+  const old = cleanPay(json(e.pay));
+  const steps = old.share_steps || [];
+  const before = steps.filter((x) => x.from < from);
+  const prev = before.length ? before[before.length - 1].share : old.share;
+  const start = pct0(p.start_share, 'Tỷ trọng từ đầu tháng');
+  const inMonth = (Array.isArray(p.steps) ? p.steps : []).map((x) => {
+    const d = asDate(x.from);
+    if (!d || d <= from || d > to) fail(`Giai đoạn đổi tỷ trọng: chọn ngày từ ${addDays(from, 1).split('-').reverse().join('/')} đến ${to.split('-').reverse().join('/')}`);
+    return { from: d, share: x.share };
+  });
+  const next = [...before, ...(start !== prev ? [{ from, share: start }] : []), ...inMonth, ...steps.filter((x) => x.from > to)];
+  const pay = cleanPay({ ...old, share_steps: next, rev_to: 'rev_to' in p ? p.rev_to : old.rev_to });
+  if (!pay.share_steps) delete pay.share_steps;
+  run(`update employees set pay = ? where id = ?`, JSON.stringify(pay), e.id);
+  return { ...sharePlan(pay, from, to), rev_to: pay.rev_to || null };
+}
+
 // Quỹ hoa hồng của kỳ trên doanh thu chung: bậc thang, giới hạn bởi trần % lãi đóng góp
 export function commissionFund(c, revenue) {
   const rev = Math.max(0, revenue || 0);

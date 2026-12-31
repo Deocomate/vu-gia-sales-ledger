@@ -284,21 +284,38 @@ function Kpis({ data, emp }) {
   );
 }
 
-// Ô "Tính doanh thu đến ngày" ngay dưới dòng Hoa hồng (người quản lý lương): để trống = cả tháng
-function RevToBox({ emp }) {
+// Hoa hồng theo giai đoạn ngay dưới dòng Hoa hồng (người quản lý lương): % từ đầu tháng, các mức đổi từ ngày trong tháng,
+// và ngày chốt doanh thu (để trống = cả tháng). Quỹ tháng chia theo doanh thu từng giai đoạn.
+function CommissionBox({ emp, data }) {
   const { run, busy } = useAction();
-  const cur = emp.pay.rev_to || '';
-  const [v, setV] = useState(cur);
-  useEffect(() => setV(cur), [cur]);
-  const save = (d) => run('set_commission_share', { employee_id: emp.id, rev_to: d || null },
-    d ? `Hoa hồng của ${emp.name} tính doanh thu đến ${dmy(d)}` : `Hoa hồng của ${emp.name} tính doanh thu cả tháng`);
+  const plan = emp.pay.share_plan || { start: emp.summary.share || 0, steps: [] };
+  const init = () => ({ start: plan.start, steps: plan.steps.map((x) => ({ ...x })), rev_to: emp.pay.rev_to || '' });
+  const key = JSON.stringify([plan, emp.pay.rev_to]);
+  const [f, setF] = useState(init);
+  useEffect(() => setF(init()), [key]);
+  const dirty = JSON.stringify(f) !== JSON.stringify(init());
+  const upd = (i, k, v) => setF((s) => ({ ...s, steps: s.steps.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
+  const save = () => run('set_commission_periods', { employee_id: emp.id, from: data.from, to: data.to, start_share: Number(f.start) || 0,
+    steps: f.steps.map((x) => ({ from: x.from, share: Number(x.share) || 0 })), rev_to: f.rev_to || null }, `Đã lưu hoa hồng theo giai đoạn cho ${emp.name}`);
+  const pctBox = (v, on, label) => <NumInput money={false} suffix="%" min={0} max={100} value={v} onChange={on} style={{ width: 96 }} aria-label={label} />;
   return (
-    <div className="row gap-s wrap att-revto">
-      <span className="small">Tính doanh thu đến ngày</span>
-      <DateInput value={v} onChange={(d) => setV(d || '')} style={{ maxWidth: 170 }} />
-      {v !== cur && <Btn small kind="primary" busy={busy} onClick={() => save(v)}>Lưu</Btn>}
-      {cur && v === cur && <Btn small busy={busy} onClick={() => save(null)}>Bỏ, tính cả tháng</Btn>}
-      {!cur && <span className="small muted">Để trống = cả tháng; chọn ngày khi nhân viên nghỉ giữa tháng</span>}
+    <div className="stack-s att-revto">
+      <b className="small">Hoa hồng theo giai đoạn</b>
+      <div className="row gap-s wrap"><span className="small" style={{ minWidth: 150 }}>Từ {dmy(data.from)}</span>{pctBox(f.start, (v) => setF((s) => ({ ...s, start: v })), 'Tỷ trọng từ đầu tháng')}</div>
+      {f.steps.map((x, i) => (
+        <div key={i} className="row gap-s wrap">
+          <span className="small">Từ ngày</span>
+          <DateInput value={x.from || ''} min={addDays(data.from, 1)} max={data.to} onChange={(v) => upd(i, 'from', v || '')} style={{ maxWidth: 150 }} />
+          {pctBox(x.share, (v) => upd(i, 'share', v), 'Tỷ trọng giai đoạn')}
+          <Btn small kind="danger" icon="trash" aria-label="Bỏ giai đoạn này" onClick={() => setF((s) => ({ ...s, steps: s.steps.filter((_, j) => j !== i) }))} />
+        </div>
+      ))}
+      <div><Btn small icon="plus" onClick={() => setF((s) => ({ ...s, steps: [...s.steps, { from: '', share: null }] }))}>Thêm giai đoạn</Btn></div>
+      <div className="row gap-s wrap"><span className="small" style={{ minWidth: 150 }}>Tính doanh thu đến ngày</span>
+        <DateInput value={f.rev_to} onChange={(v) => setF((s) => ({ ...s, rev_to: v || '' }))} style={{ maxWidth: 150 }} />
+        {f.rev_to && <Btn small onClick={() => setF((s) => ({ ...s, rev_to: '' }))}>Bỏ, tính cả tháng</Btn>}</div>
+      <div className="small muted">Vd. 01–20/12 hưởng 30%, từ 21/12 hưởng 40%: điền 30 ở dòng đầu, bấm "Thêm giai đoạn", chọn 21/12, nhập 40. Quỹ tháng chia theo doanh thu từng giai đoạn. Ngày chốt doanh thu để trống = cả tháng.</div>
+      {dirty && <div className="row gap-s"><Btn small kind="primary" busy={busy} onClick={save}>Lưu hoa hồng</Btn><Btn small onClick={() => setF(init())}>Thôi</Btn></div>}
     </div>
   );
 }
@@ -314,7 +331,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward, rev
     ['Live', p.live, `trưa ${fq(s.live_day_hours)} giờ · tối ${fq(s.live_night_hours)} giờ`, hourly && (p.live > 0 || emp.opts?.live)],
     ['Phụ cấp fanpage', p.page, s.page_off ? `${money(s.page_base)} đ + ${s.page_off_days} ngày nghỉ ca trực page (${fq(s.page_off_hours)} giờ × ${money(s.page_rate)} đ)` : `${money(s.page_base)} đ / tháng`, p.page > 0],
     ['Làm thêm giờ', p.overtime, `${fq(s.ot_hours)} giờ × ${money(s.ot_rate)} đ × 1,5`, p.overtime > 0],
-    ['Hoa hồng', p.commission, s.share_parts ? `${s.share_parts.map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${pctText(x.share)} × ${money(x.fund)} đ`).join(' · ')} (quỹ tháng ${money(s.fund_paid)} đ, doanh thu chung ${money(s.revenue)} đ)` : `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0 || !!s.share_parts],
+    ['Hoa hồng', p.commission, s.share_parts ? `${s.share_parts.map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${pctText(x.share)} × ${money(x.fund)} đ`).join(' · ')} (quỹ tháng ${money(s.fund_paid)} đ, doanh thu chung ${money(s.revenue)} đ)` : `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0 || !!s.share_parts || !!revEdit],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày T2–T6 × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
     ...(p.rewards || []).map((r) => [`Thưởng ${dmy(r.reward_date)}`, r.amount, r.note || '', true, r.id, r]),
     ...(p.deductions || []).map((d) => [`${DED_KINDS[d.kind]} ${dmy(d.ded_date)}`, -d.amount, d.note || '', true, d.id]),
@@ -327,7 +344,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward, rev
         ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
         : <React.Fragment key={k || l}>
           <div className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
-          {l === 'Hoa hồng' && revEdit && <RevToBox emp={emp} />}
+          {l === 'Hoa hồng' && revEdit && <CommissionBox emp={emp} data={revEdit} />}
         </React.Fragment>
       ))}
       {!p.rewards?.length && <div className="row att-payline"><span className="grow">Thưởng<div className="small muted">{onReward ? 'Chưa có — chủ cửa hàng bấm "Thêm thưởng" để điền' : 'Chưa có thưởng trong tháng'}</div></span><b>0</b></div>}
@@ -739,7 +756,7 @@ export function AttendanceBoardPage(props) {
                 <Legend />
               </section>
               <div className="stack">
-                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} revEdit />}
+                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} revEdit={data} />}
                 {pay && <DeductionCard data={data} emp={emp} onEdit={setDed} />}
                 <MilkCard data={data} emp={emp} />
                 <Kpis data={data} emp={emp} />

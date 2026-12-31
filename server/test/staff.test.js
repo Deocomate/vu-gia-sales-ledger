@@ -68,6 +68,11 @@ await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'thu_kh
 C('Đặt nhanh tỷ trọng hoa hồng', (await api.call('set_commission_share', { book_id: TH, employee_id: D.id, share: 3 })).share, 3);
 C('Đặt nhanh ngày chốt doanh thu giữ tỷ trọng', JSON.stringify(await api.call('set_commission_share', { book_id: TH, employee_id: D.id, rev_to: '2026-12-15' })), JSON.stringify({ share: 3, rev_to: '2026-12-15' }));
 C('Bỏ ngày chốt doanh thu', (await api.call('set_commission_share', { book_id: TH, employee_id: D.id, rev_to: null })).rev_to, null);
+{ const P = (x) => api.call('set_commission_periods', { book_id: TH, employee_id: D.id, from: '2026-11-01', to: '2026-11-30', ...x });
+  C('Hoa hồng theo giai đoạn: 3% rồi 5% từ 21/11', JSON.stringify(await P({ start_share: 3, steps: [{ from: '2026-11-21', share: 5 }] })), JSON.stringify({ start: 3, steps: [{ from: '2026-11-21', share: 5 }], rev_to: null }));
+  C('Đổi mức đầu tháng thành mức đổi từ ngày 1', JSON.stringify((await P({ start_share: 4, steps: [] }))), JSON.stringify({ start: 4, steps: [], rev_to: null }));
+  await C('Ngày giai đoạn ngoài tháng bị chặn', await P({ start_share: 4, steps: [{ from: '2026-12-02', share: 1 }] }).then(() => 'ok', () => 'lỗi'), 'lỗi');
+  await P({ start_share: 3, steps: [] }); }
 const month = await api.call('att_month', { book_id: TH, month: today.slice(0, 7) });
 const ord = month.orders.find((o) => o.staff === 'nguyễn d ');
 C('Doanh thu chung tự lấy doanh thu đơn đã giao (tiền hàng, không phí ship) cộng phần nhập tay',
