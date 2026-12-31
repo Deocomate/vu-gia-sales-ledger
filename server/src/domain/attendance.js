@@ -91,9 +91,9 @@ export function att_save_day(p) {
   // Nhân viên không tự đổi tick ăn trưa (ảnh hưởng tiền lương): giữ nguyên như quản lý đã chấm; ngày mới mặc định không tick
   const keepLunch = !!prev && WORK_STATUSES.includes(prev.status) && !prev.no_lunch;
   const lunch = self || typeof p.lunch !== 'boolean' ? keepLunch : p.lunch;
-  // Giờ làm thêm (ảnh hưởng tiền lương) chỉ người quản lý lương ghi; nhân viên tự chấm thì giữ nguyên
+  // Giờ làm thêm (ảnh hưởng tiền lương) chỉ người quản lý lương ghi; đi muộn (quỹ trà sữa) nhân viên tự tick
   return writeTimesheet(b, { employee_id: p.employee_id, work_date: d, status: p.status, note: p.note ?? prev?.note ?? null, lunch,
-    ot_hours: self ? undefined : p.ot_hours, late: self ? undefined : p.late, check_in: p.check_in, check_out: p.check_out, live: p.live, page_duty: p.page_duty });
+    ot_hours: self ? undefined : p.ot_hours, late: p.late, check_in: p.check_in, check_out: p.check_out, live: p.live, page_duty: p.page_duty });
 }
 
 export function att_delete(p) {

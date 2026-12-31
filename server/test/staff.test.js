@@ -209,6 +209,14 @@ await api.call('att_save_day', { book_id: VG, employee_id: TM.id, work_date: '20
 const mk = await api.call('att_month', { book_id: VG, month: '2026-11' });
 const mm = mk.employees.find((e) => e.id === TM.id);
 C('Đi muộn 2 lần = 100.000 đ quỹ trà sữa, lương không đổi', [mm.summary.late_days, mm.summary.milk_fund, mk.milk_total, mm.pay.total], [2, 100000, 100000, before]);
+// Tính doanh thu đến ngày: doanh thu chung nhập ngày 30/11 không tính cho người chỉ tính đến 20/11
+await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', user_id: (await api.one('employees', VG, [['id', 'eq', TM.id]])).user_id,
+  pay: { type: 'ngay_cong', rate: 12000000, share: 30, rev_to: '2026-11-20' } });
+const rt = (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TM.id);
+const rg = (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TG.id);
+C('Hoa hồng chỉ tính doanh thu đến ngày ghi trong hồ sơ, người khác vẫn cả tháng', [rt.summary.rev_to, rt.summary.revenue, rt.pay.commission, rg.summary.revenue], ['2026-11-20', 0, 0, 73535000]);
+await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', user_id: rt.linked ? (await api.one('employees', VG, [['id', 'eq', TM.id]])).user_id : null,
+  pay: { type: 'ngay_cong', rate: 12000000, share: 30 } });
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);
 
 G('Quyền');

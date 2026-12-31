@@ -56,6 +56,9 @@ function cleanPay(p = {}) {
     // Ăn trưa: mặc định hưởng theo mức chung; lunch_rate riêng (để trống = theo mức chung)
     lunch: p.lunch !== false, lunch_rate: num(p.lunch_rate) == null || p.lunch_rate === '' ? null : money0(p.lunch_rate, 'Mức ăn trưa'),
   };
+  // Tính doanh thu chia hoa hồng đến ngày (vd. người nghỉ giữa tháng); để trống = cả kỳ
+  const revTo = asDate(p.rev_to);
+  if (revTo) out.rev_to = revTo;
   if (out.std_days != null && (out.std_days <= 0 || out.std_days > 31)) fail('Ngày công chuẩn từ 1 đến 31');
   if (type === 'gio') {
     out.hourly = money0(p.hourly, 'Lương giờ');
@@ -436,11 +439,12 @@ export function calcPay(b, emp, from, to) {
   const lunchRate = pay.lunch ? (pay.lunch_rate ?? st.lunch_rate ?? 0) : 0;
   const lunchDays = new Set(work.filter((t) => !t.no_lunch && dow(t.work_date) >= 1 && dow(t.work_date) <= 5).map((t) => t.work_date)).size;
   const lunch = rnd(lunchRate * lunchDays);
-  const cm = commissionOf(b, from, to);
+  const revTo = pay.rev_to && pay.rev_to < to ? pay.rev_to : null;
+  const cm = !revTo ? commissionOf(b, from, to) : commissionFund(st.comm, revTo < from ? 0 : teamRevenue(b, from, revTo));
   const commission = rnd(cm.paid * pay.share / 100);
   const detail = { type: pay.type, rate: pay.rate, std_days: stdDays, days, paid_days: paidDays, half_days: halfDays, leave_days: leaveDays, absent_days: absentDays,
     revenue: cm.revenue, share: pay.share, fund: cm.fund, cap: cm.cap, fund_paid: rnd(cm.paid), capped: cm.capped,
-    lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: lunch };
+    lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: lunch, rev_to: revTo };
   let base = rnd(pay.rate / stdDays * paidDays); let live = 0; let page = 0;
   if (pay.type === 'gio') {
     const h = hourPay(st, pay, ts, from, to);

@@ -135,6 +135,8 @@ function PayForm({ pay, setPay, lunchDefault, stdDays }) {
         </>}
         <Field label="Tỷ trọng hoa hồng" hint="Phần trăm của quỹ hoa hồng tháng (quỹ bậc thang trên doanh thu chung). 0 = không hưởng">
           <NumInput money={false} suffix="%" min={0} max={100} value={pay.share} onChange={(v) => setPay('share', v)} /></Field>
+        <Field label="Tính doanh thu đến ngày" hint="Hoa hồng chỉ tính trên doanh thu chung đến ngày này (vd. nghỉ giữa tháng). Để trống = cả kỳ lương">
+          <DateInput value={pay.rev_to || ''} onChange={(v) => setPay('rev_to', v || null)} /></Field>
         {hourly && <Field label="Phụ cấp trực fanpage (đ / tháng)" hint="0 = không trực page"><NumInput min={0} value={pay.page} onChange={(v) => setPay('page', v)} /></Field>}
       </div>
       {hourly && <Check checked={!!pay.live} onChange={(v) => setPay('live', v)}>Có livestream <span className="muted small">— chấm giờ live trưa / tối, giá live đặt ở Thiết lập nhân viên</span></Check>}
@@ -205,7 +207,7 @@ const breakdownText = (b) => [
       b.page_base ? `fanpage ${money(b.page_base)}${b.page_off ? ` + ${b.page_off_days} ngày nghỉ trực page ${money(b.page_off)}` : ''}` : '']
     : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
       b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
-  (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung ${money(b.revenue)})` : '',
+  (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung${b.rev_to ? ` đến ${dmy(b.rev_to)}` : ''} ${money(b.revenue)})` : '',
   b.late_days ? `đi muộn ${b.late_days} lần (quỹ trà sữa ${money(b.milk_fund)}, không trừ lương)` : '',
   b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',
   b.lunch_amount ? `ăn trưa ${b.lunch_days} ngày` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',

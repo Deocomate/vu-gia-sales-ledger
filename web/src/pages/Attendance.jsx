@@ -135,7 +135,7 @@ function HourDayEditor({ data, emp, date, onClose }) {
     try { await rpc('att_save_day', { employee_id: emp.id, work_date: date, ...body }); refresh(); toast(msg); onClose(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const save = () => send({ status: 'di_lam', check_in: f.check_in || null, check_out: f.check_out || null, page_duty: f.page_duty, note: f.note || null,
-    ...(otEdit ? { ot_hours: f.ot || 0, late: f.late } : {}), live: [{ t: 'D', in: f.dIn, out: f.dOut }, { t: 'N', in: f.nIn, out: f.nOut }] }, 'Đã lưu giờ làm');
+    late: f.late, ...(otEdit ? { ot_hours: f.ot || 0 } : {}), live: [{ t: 'D', in: f.dIn, out: f.dOut }, { t: 'N', in: f.nIn, out: f.nOut }] }, 'Đã lưu giờ làm');
   const T = (k, label) => <Field label={label}><Input type="time" value={f[k]} disabled={!!lk} onChange={(v) => set(k, v)} /></Field>;
   return (
     <Modal title={dayName(date)} subtitle={`${emp.name} · lương theo giờ${cur ? ` · ${cur.self_marked ? 'nhân viên tự chấm' : 'quản lý chấm'}` : ' · chưa chấm'}`} onClose={onClose} size="sm"
@@ -148,7 +148,7 @@ function HourDayEditor({ data, emp, date, onClose }) {
         <div className="grid">{T('check_in', 'Vào ca')}{T('check_out', 'Ra ca')}</div>
         {emp.opts?.live && <div className="grid">{T('dIn', 'Live trưa: bắt đầu')}{T('dOut', 'Live trưa: kết thúc')}{T('nIn', 'Live tối: bắt đầu')}{T('nOut', 'Live tối: kết thúc')}</div>}
         {emp.opts?.page && <Check checked={f.page_duty} disabled={!!lk} onChange={(v) => set('page_duty', v)}>Trực page cả ngày <span className="muted small">— ngày nghỉ ca (không vào ca) vẫn trực page từ sáng</span></Check>}
-        <LateCheck data={data} value={f.late} edit={otEdit} disabled={!!lk} onChange={(v) => set('late', v)} />
+        <LateCheck data={data} value={f.late} disabled={!!lk} onChange={(v) => set('late', v)} />
         <OtField emp={emp} value={f.ot} edit={otEdit} disabled={!!lk} onChange={(v) => set('ot', v)} />
         <Field label="Ghi chú"><Input value={f.note} onChange={(v) => set('note', v)} disabled={!!lk} placeholder="vd. đổi ca, về sớm…" /></Field>
         <div className="small muted">Để trống giờ ra nếu chưa ra ca. Live trùng giờ ca chính chỉ trả phần chênh lệch giá live so với lương giờ.</div>
@@ -158,11 +158,13 @@ function HourDayEditor({ data, emp, date, onClose }) {
   );
 }
 
-// Đi muộn: người quản lý lương tick, mỗi ngày đi muộn góp quỹ trà sữa (không trừ lương); nhân viên chỉ xem
-function LateCheck({ data, value, edit, disabled, onChange }) {
+// Đi muộn: nhân viên tự tick (quản lý cũng tick được), mỗi ngày đi muộn góp quỹ trà sữa (không trừ lương)
+function LateCheck({ data, value, disabled, onChange }) {
   const fee = money(data.settings?.milk_fee || 50000);
-  if (!edit) return value ? <div className="small muted">Đi muộn — góp quỹ trà sữa {fee} đ</div> : null;
-  return <div className="att-lunch"><Check checked={value} disabled={disabled} onChange={onChange}>Đi muộn <span className="muted small">— góp quỹ trà sữa <b>{fee} đ</b></span></Check></div>;
+  return (
+    <div className="att-lunch"><Check checked={value} disabled={disabled} onChange={onChange}>Đi muộn <span className="muted small">— góp quỹ trà sữa <b>{fee} đ</b></span></Check>
+      <div className="small muted">Đi muộn được tính sau 9h10</div></div>
+  );
 }
 
 // Quỹ trà sữa của một người trong tháng
@@ -237,7 +239,7 @@ function StatusDayEditor({ data, emp, date, onClose }) {
         {lunchRate > 0 && working && (self
           ? cur && <div className="small muted">{cur.no_lunch ? 'Ngày này không tính hỗ trợ ăn trưa' : `Ngày này có hỗ trợ ăn trưa (${money(lunchRate)} đ)`}</div>
           : <div className="att-lunch"><Check checked={lunch} disabled={!!lk || busy} onChange={toggleLunch}>Hỗ trợ ăn trưa <b>({money(lunchRate)} đ)</b></Check></div>)}
-        <LateCheck data={data} value={!!cur?.late} edit={!!data.can_manage} disabled={!!lk || busy}
+        <LateCheck data={data} value={!!cur?.late} disabled={!!lk || busy}
           onChange={(v) => save({ late: v }, v ? 'Đi muộn — góp quỹ trà sữa' : 'Bỏ đi muộn')} />
         <OtField emp={emp} value={ot} edit={!!data.can_manage} disabled={!!lk} onChange={setOt}
           onBlur={() => { if ((+ot || 0) !== (cur?.ot_hours || 0)) save({ ot_hours: +ot || 0 }, ot ? `Làm thêm ${fq(+ot)} giờ` : 'Bỏ giờ làm thêm'); }} />
@@ -293,7 +295,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
     ['Live', p.live, `trưa ${fq(s.live_day_hours)} giờ · tối ${fq(s.live_night_hours)} giờ`, hourly && (p.live > 0 || emp.opts?.live)],
     ['Phụ cấp fanpage', p.page, s.page_off ? `${money(s.page_base)} đ + ${s.page_off_days} ngày nghỉ ca trực page (${fq(s.page_off_hours)} giờ × ${money(s.page_rate)} đ)` : `${money(s.page_base)} đ / tháng`, p.page > 0],
     ['Làm thêm giờ', p.overtime, `${fq(s.ot_hours)} giờ × ${money(s.ot_rate)} đ × 1,5`, p.overtime > 0],
-    ['Hoa hồng', p.commission, `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0],
+    ['Hoa hồng', p.commission, `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày T2–T6 × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
     ...(p.deductions || []).map((d) => [`${DED_KINDS[d.kind]} ${dmy(d.ded_date)}`, -d.amount, d.note || '', true, d.id]),
   ].filter((l) => l[3]);
