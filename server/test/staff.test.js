@@ -127,6 +127,15 @@ C('Tính lại vẫn trừ ứng / trừ và giữ cộng tay', [(await line(ps.
 await E('Ứng phải có số tiền', () => api.call('save_pay_deduction', { book_id: TH, employee_id: A.id, ded_date: d1, amount: 0 }), 'số tiền');
 for (const x of (await line(ps.id, A.code)).breakdown.deductions) await api.call('delete_pay_deduction', { book_id: TH, id: x.id });
 C('Xóa ứng / trừ: lương về như cũ', [(await line(ps.id, A.code)).deduction, (await line(ps.id, A.code)).total], [0, 2000000]);
+// Chi trước: người quản lý lương ghi, cộng vào bảng lương tạm tính, sửa / xóa trừ lại
+const sp1 = await api.call('save_pay_spend', { book_id: TH, employee_id: A.id, spend_date: d1, amount: 120000, note: 'Mua băng dính' });
+const lsp = await line(ps.id, A.code);
+C('Chi trước tự cộng vào bảng lương tạm tính, giữ từng dòng', [lsp.spend, lsp.total, lsp.breakdown.spends.map((x) => [x.amount, x.note])], [120000, 2120000, [[120000, 'Mua băng dính']]]);
+await api.call('recalc_paysheet', { book_id: TH, id: ps.id });
+C('Tính lại vẫn cộng chi trước', [(await line(ps.id, A.code)).spend, (await line(ps.id, A.code)).total], [120000, 2120000]);
+await E('Chi trước phải có số tiền', () => api.call('save_pay_spend', { book_id: TH, employee_id: A.id, spend_date: d1, amount: 0 }), 'số tiền');
+await api.call('delete_pay_spend', { book_id: TH, id: sp1.id });
+C('Xóa chi trước: lương về như cũ', [(await line(ps.id, A.code)).spend, (await line(ps.id, A.code)).total], [0, 2000000]);
 await api.call('close_paysheet', { book_id: TH, id: ps.id });
 const sheet = await api.one('paysheets', TH, [['id', 'eq', ps.id]]);
 C('Chốt: tổng và còn phải trả', [sheet.status_label, sheet.total, sheet.unpaid], ['Đã chốt', 3090000, 3090000]);

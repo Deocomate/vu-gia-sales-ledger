@@ -61,6 +61,14 @@ await E('Không ghi ứng cho người khác', () => api.call('att_save_advance'
 await E('Không gọi được hàm ứng của người quản lý', () => api.call('save_pay_deduction', { book_id: TH, employee_id: L.id, ded_date: past, amount: 1 }), 'Quản lý lương');
 await api.call('att_delete_advance', { book_id: TH, id: adv.id });
 C('Nhân viên tự xóa lần ứng của mình', (await api.call('att_month', { book_id: TH, month })).employees[0].pay.deductions.length, 0);
+// Nhân viên tự ghi chi trước của mình, cộng vào lương tạm tính
+const sp = await api.call('att_save_spend', { book_id: TH, employee_id: L.id, spend_date: past, amount: 80000, note: 'Trả ship' });
+const spPay = (await api.call('att_month', { book_id: TH, month })).employees[0].pay;
+C('Nhân viên tự ghi chi trước', [spPay.spend, spPay.spends.map((x) => [x.amount, x.note])], [80000, [[80000, 'Trả ship']]]);
+await E('Không ghi chi trước cho người khác', () => api.call('att_save_spend', { book_id: TH, employee_id: H.id, spend_date: past, amount: 1 }), 'chính mình');
+await E('Không gọi được hàm chi trước của người quản lý', () => api.call('save_pay_spend', { book_id: TH, employee_id: L.id, spend_date: past, amount: 1 }), 'Quản lý lương');
+await api.call('att_delete_spend', { book_id: TH, id: sp.id });
+C('Nhân viên tự xóa chi trước của mình', (await api.call('att_month', { book_id: TH, month })).employees[0].pay.spends.length, 0);
 
 G('Quyền chấm công chỉ cho chính mình: không xem, không chấm cho cả nhóm');
 api.as(hr);

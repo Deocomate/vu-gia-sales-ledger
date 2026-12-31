@@ -522,10 +522,11 @@ export function calcPay(b, emp, from, to) {
   Object.assign(detail, { late_days: lateDays, milk_fund: lateDays * MILK_FEE });
   const deductions = deductionsOf(emp.id, from, to);
   const rewards = rewardsOf(emp.id, from, to);
-  Object.assign(detail, { deductions, rewards });
+  const spends = spendsOf(emp.id, from, to);
+  Object.assign(detail, { deductions, rewards, spends });
   const r = { base, ot: live, bonus: overtime, commission, allowance: lunch + page, deduction: rnd(deductions.reduce((s, x) => s + x.amount, 0)),
-    reward: rnd(rewards.reduce((s, x) => s + x.amount, 0)) };
-  return { ...r, total: r.base + r.ot + r.bonus + r.commission + r.allowance + r.reward - r.deduction, detail };
+    reward: rnd(rewards.reduce((s, x) => s + x.amount, 0)), spend: rnd(spends.reduce((s, x) => s + x.amount, 0)) };
+  return { ...r, total: r.base + r.ot + r.bonus + r.commission + r.allowance + r.reward + r.spend - r.deduction, detail };
 }
 
 // ---------- ỨNG TRƯỚC / KHOẢN TRỪ LƯƠNG ----------
@@ -537,16 +538,21 @@ const deductionsOf = (employeeId, from, to) => all(`select id, ded_date, kind, a
 const rewardsOf = (employeeId, from, to) => all(`select id, reward_date, amount, note from pay_rewards
   where employee_id = ? and reward_date between ? and ? order by reward_date, created_at`, employeeId, from, to);
 
+const spendsOf = (employeeId, from, to) => all(`select id, spend_date, amount, note from pay_spends
+  where employee_id = ? and spend_date between ? and ? order by spend_date, created_at`, employeeId, from, to);
+
 // Bảng lương tạm tính đang chứa ngày này: cập nhật luôn phần ứng / trừ và thưởng của người đó (không phải bấm "Tính lại")
 function syncOpenSheets(b, employeeId, dates) {
-  const sheets = all(`select s.period_from, s.period_to, l.id, l.deduction, l.reward from paysheet_lines l join paysheets s on s.id = l.paysheet_id
+  const sheets = all(`select s.period_from, s.period_to, l.id, l.deduction, l.reward, l.spend from paysheet_lines l join paysheets s on s.id = l.paysheet_id
     where s.book_id = ? and s.status = 'tam' and l.employee_id = ?`, b, employeeId).filter((s) => dates.some((d) => d >= s.period_from && d <= s.period_to));
   for (const s of sheets) {
     const list = deductionsOf(employeeId, s.period_from, s.period_to);
     const rw = rewardsOf(employeeId, s.period_from, s.period_to);
-    const ded = rnd(list.reduce((t, x) => t + x.amount, 0)); const rew = rnd(rw.reduce((t, x) => t + x.amount, 0));
-    run(`update paysheet_lines set deduction = ?, reward = ?, total = total + ? - ? + ? - ?, breakdown = json_set(breakdown, '$.deductions', json(?), '$.rewards', json(?)) where id = ?`,
-      ded, rew, s.deduction, ded, rew, s.reward, JSON.stringify(list), JSON.stringify(rw), s.id);
+    const sp = spendsOf(employeeId, s.period_from, s.period_to);
+    const ded = rnd(list.reduce((t, x) => t + x.amount, 0)); const rew = rnd(rw.reduce((t, x) => t + x.amount, 0)); const spd = rnd(sp.reduce((t, x) => t + x.amount, 0));
+    run(`update paysheet_lines set deduction = ?, reward = ?, spend = ?, total = total + ? - ? + ? - ? + ? - ?,
+      breakdown = json_set(breakdown, '$.deductions', json(?), '$.rewards', json(?), '$.spends', json(?)) where id = ?`,
+      ded, rew, spd, s.deduction, ded, rew, s.reward, spd, s.spend, JSON.stringify(list), JSON.stringify(rw), JSON.stringify(sp), s.id);
   }
 }
 
@@ -634,6 +640,51 @@ export function removeDeduction(r) {
   return { ok: true };
 }
 
+// Chi trước: nhân viên bỏ tiền túi chi hộ cửa hàng (mua đồ, trả phí ship…), mỗi lần một dòng, cộng vào lương của kỳ chứa ngày chi.
+// Người quản lý lương ghi cho mọi người; nhân viên tự ghi / sửa / xóa của chính mình (không cần duyệt).
+export function save_pay_spend(p) {
+  requirePerm(p.book_id, 'quan_ly_luong');
+  return writeSpend(p.book_id, p);
+}
+
+export function writeSpend(b, p) {
+  const e = one(`select id from employees where id = ? and book_id = ?`, p.employee_id, b);
+  if (!e) fail('Không tìm thấy nhân viên');
+  const d = asDate(p.spend_date);
+  if (!d) fail('Chọn ngày');
+  const amount = rnd(num(p.amount) ?? 0);
+  if (!(amount > 0)) fail('Nhập số tiền');
+  if (lockedDay(e.id, d)) fail('Ngày này đã nằm trong bảng lương đã chốt');
+  let id = nz(p.id); const dates = [d];
+  if (id) {
+    const old = one(`select * from pay_spends where id = ? and book_id = ?`, id, b);
+    if (!old) fail('Không tìm thấy khoản chi trước');
+    if (old.employee_id !== e.id) fail('Không đổi được nhân viên của khoản chi trước');
+    if (lockedDay(e.id, old.spend_date)) fail('Khoản này đã nằm trong bảng lương đã chốt');
+    run(`update pay_spends set spend_date = ?, amount = ?, note = ? where id = ?`, d, amount, trimNz(p.note), id);
+    dates.push(old.spend_date);
+  } else {
+    id = uuid();
+    insert('pay_spends', { id, book_id: b, employee_id: e.id, spend_date: d, amount, note: trimNz(p.note), created_by: ctx.uid, created_at: nowIso() });
+  }
+  syncOpenSheets(b, e.id, dates);
+  return { id };
+}
+
+export function delete_pay_spend(p) {
+  const r = one(`select * from pay_spends where id = ?`, p.id);
+  if (!r) fail('Không tìm thấy khoản chi trước');
+  requirePerm(r.book_id, 'quan_ly_luong');
+  return removeSpend(r);
+}
+
+export function removeSpend(r) {
+  if (lockedDay(r.employee_id, r.spend_date)) fail('Khoản này đã nằm trong bảng lương đã chốt');
+  run(`delete from pay_spends where id = ?`, r.id);
+  syncOpenSheets(r.book_id, r.employee_id, [r.spend_date]);
+  return { ok: true };
+}
+
 // ---------- BẢNG LƯƠNG ----------
 function fillLines(b, ps, ids) {
   run(`delete from paysheet_lines where paysheet_id = ?`, ps.id);
@@ -642,7 +693,7 @@ function fillLines(b, ps, ids) {
   for (const e of emps) {
     const c = calcPay(b, e, ps.period_from, ps.period_to);
     insert('paysheet_lines', { id: uuid(), paysheet_id: ps.id, book_id: b, employee_id: e.id, base: c.base, ot: c.ot, bonus: c.bonus, commission: c.commission,
-      allowance: c.allowance, deduction: c.deduction, reward: c.reward, adjust: 0, total: c.total, breakdown: c.detail });
+      allowance: c.allowance, deduction: c.deduction, reward: c.reward, spend: c.spend, adjust: 0, total: c.total, breakdown: c.detail });
   }
   return emps.length;
 }

@@ -6,7 +6,7 @@
 // Dùng chung bản ghi chấm công với bảng lương: chốt bảng lương thì ngày trong kỳ bị khóa với tất cả mọi người.
 import { ctx, fail, one, all, nz, today, json, addDays, addMonths, inList } from '../lib/context.js';
 import { requirePerm, can } from './access.js';
-import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, writeDeduction, removeDeduction, staffSettings, revenueParts, revenueOrders, commissionOf, sharePlan } from './staff.js';
+import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, writeDeduction, removeDeduction, writeSpend, removeSpend, staffSettings, revenueParts, revenueOrders, commissionOf, sharePlan } from './staff.js';
 
 // Hồ sơ nhân viên của người đang đăng nhập trong sổ này (nếu có)
 export const myEmployee = (b) => one(`select * from employees where book_id = ? and user_id = ? and active = 1 order by created_at limit 1`, b, ctx.uid);
@@ -45,7 +45,7 @@ export function att_month(p) {
   const revenues = owner ? all(`select id, rev_date, amount, note from team_revenues where book_id = ? and rev_date between ? and ? order by rev_date desc, created_at desc`, b, from, to) : [];
   const orders = owner ? revenueOrders(b, from, to) : [];
   const parts = owner || me ? revenueParts(b, from, to) : null;
-  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions', 'ot_rate', 'ot_amount'];
+  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions', 'spends', 'ot_rate', 'ot_amount'];
   const people = emps.map((e) => {
     const c = calcPay(b, e, from, to);
     const mine = entries.filter((t) => t.employee_id === e.id);
@@ -58,11 +58,11 @@ export function att_month(p) {
       opts: { live: !!json(e.pay).live, page: !!json(e.pay).page },
       summary,
       pay: showPay ? { type: c.detail.type, rate: c.detail.rate, hourly: c.detail.hourly ?? null, base: c.base, live: c.ot, overtime: c.bonus, commission: c.commission,
-        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, rev_to: json(e.pay).rev_to || null, share_plan: sharePlan(e.pay, from, to), deduction: c.deduction, deductions: c.detail.deductions, reward: c.reward, rewards: c.detail.rewards, total: c.total } : null,
+        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, rev_to: json(e.pay).rev_to || null, share_plan: sharePlan(e.pay, from, to), deduction: c.deduction, deductions: c.detail.deductions, reward: c.reward, rewards: c.detail.rewards, spend: c.spend, spends: c.detail.spends, total: c.total } : null,
     };
   });
   // Phiếu lương của tháng đang xem (kỳ lương giao với tháng), không lẫn bảng lương tháng khác
-  const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust, l.reward,
+  const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust, l.reward, l.spend,
       l.total, l.paid, l.unpaid, l.breakdown
     from v_paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.employee_id = ? and s.status <> 'huy' and s.period_from <= ? and s.period_to >= ?
     order by s.period_from desc`, me.id, to, from)
@@ -108,6 +108,19 @@ export function att_delete_advance(p) {
   const { self } = writer(r.book_id, r.employee_id);
   if (self && r.kind !== 'ung_truoc') fail('Nhân viên chỉ xóa được ứng trước');
   return removeDeduction(r);
+}
+
+// Chi trước: nhân viên tự ghi / sửa / xóa khoản mình chi hộ cửa hàng
+export function att_save_spend(p) {
+  writer(p.book_id, p.employee_id);
+  return writeSpend(p.book_id, p);
+}
+
+export function att_delete_spend(p) {
+  const r = one(`select * from pay_spends where id = ?`, p.id);
+  if (!r) fail('Không tìm thấy khoản chi trước');
+  writer(r.book_id, r.employee_id);
+  return removeSpend(r);
 }
 
 export function att_delete(p) {

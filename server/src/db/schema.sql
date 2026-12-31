@@ -1208,6 +1208,18 @@ create table if not exists pay_rewards (
 );
 create index if not exists pay_rewards_emp_idx on pay_rewards (employee_id, reward_date);
 
+-- Chi trước (nhân viên bỏ tiền túi chi hộ cửa hàng): mỗi lần một dòng, cộng vào lương của kỳ chứa ngày chi
+create table if not exists pay_spends (
+  id text primary key,
+  book_id text not null references books(id) on delete cascade,
+  employee_id text not null references employees(id) on delete cascade,
+  spend_date text not null,
+  amount real not null check (amount > 0),
+  note text,
+  created_by text, created_at text not null
+);
+create index if not exists pay_spends_emp_idx on pay_spends (employee_id, spend_date);
+
 -- ---------- NHẬT KÝ CHỈNH SỬA ----------
 create table if not exists audit_log (
   id integer primary key autoincrement,

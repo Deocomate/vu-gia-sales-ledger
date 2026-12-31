@@ -18,7 +18,7 @@ const AUDIT_TABLES = {
   books: '', book_members: '', products: 'on_hand,stock_value,last_cost', customers: '', suppliers: '', funds: '', opening_debts: '',
   sales_orders: '', sales_order_lines: 'delivered_qty,returned_qty', deliveries: '', sales_returns: '', purchase_orders: '',
   purchase_order_lines: 'received_qty,returned_qty', goods_receipts: '', supplier_returns: '', stock_adjustments: '', productions: '', payments: '',
-  payment_allocations: '', order_adjustments: '', expenses: '', expense_recurring: '', drivers: '', driver_trips: '', quotes: '', contracts: '', tax_invoices: '', employees: '', paysheets: '', commission_tables: '', team_revenues: '', pay_deductions: '',
+  payment_allocations: '', order_adjustments: '', expenses: '', expense_recurring: '', drivers: '', driver_trips: '', quotes: '', contracts: '', tax_invoices: '', employees: '', paysheets: '', commission_tables: '', team_revenues: '', pay_deductions: '', pay_spends: '',
   shipments: 'status,status_at,status_detail,last_sync_at,tracking_registered_at,cod_status,cod_settled_at,cod_payment_ids',
   bank_txns: '', product_units: '', price_books: '', warranty_claims: '', promotions: '', vouchers: '', coupons: '', cash_shifts: '',
 };
@@ -151,6 +151,7 @@ const ADDED_COLUMNS = [
   ['timesheets', 'no_lunch', 'integer not null default 0'],
   ['timesheets', 'late', 'integer not null default 0'],
   ['paysheet_lines', 'reward', 'real not null default 0'],
+  ['paysheet_lines', 'spend', 'real not null default 0'],
   ['sales_orders', 'no_bonus', 'integer not null default 0'],
   ['messenger_pages', 'sync_status', 'text'], ['messenger_pages', 'sync_cursor', 'text'], ['messenger_pages', 'sync_note', 'text'],
   ['messenger_pages', 'sync_at', 'text'], ['messenger_pages', 'sync_count', 'integer not null default 0'], ['messenger_pages', 'sync_next_at', 'text'],
