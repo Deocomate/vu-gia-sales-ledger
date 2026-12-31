@@ -411,7 +411,7 @@ function hourPay(st, pay, ts, from, to) {
 
 // Cột của dòng bảng lương: base = lương chính (theo công hoặc theo giờ), ot = tiền live, commission = hoa hồng,
 // allowance = ăn trưa + phụ cấp fanpage, deduction = ứng trước + khoản trừ ghi trong kỳ (từng lần ở detail.deductions);
-// bonus = tiền làm thêm giờ = tổng giờ làm thêm × lương giờ × 1,5 (lương tháng: lương giờ = mức lương ÷ ngày công chuẩn ÷ 8);
+// bonus = tiền làm thêm giờ = tổng giờ làm thêm × lương giờ × 1,5 (lương tháng: lương giờ = mức lương ÷ 30 ngày ÷ 8 giờ);
 // cộng / trừ tay khi duyệt bảng lương ghi ở adjust.
 export const OT_FACTOR = 1.5;
 export function calcPay(b, emp, from, to) {
@@ -444,7 +444,7 @@ export function calcPay(b, emp, from, to) {
     Object.assign(detail, { hourly: pay.hourly, ...h, base: undefined });
   }
   const otHours = rnd(ts.reduce((s, t) => s + (t.ot_hours || 0), 0), 2);
-  const otRate = pay.type === 'gio' ? pay.hourly : rnd(pay.rate / stdDays / 8, 2);
+  const otRate = pay.type === 'gio' ? pay.hourly : rnd(pay.rate / 30 / 8, 2);
   const overtime = rnd(otHours * otRate * OT_FACTOR);
   Object.assign(detail, { ot_hours: otHours, ot_rate: otRate, ot_amount: overtime });
   const deductions = deductionsOf(emp.id, from, to);

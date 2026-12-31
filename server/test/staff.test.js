@@ -191,16 +191,16 @@ await api.call('save_timesheet', { book_id: VG, employee_id: TG.id, work_date: '
 const lv = await api.call('att_month', { book_id: VG, month: '2026-11' });
 const tgRow = lv.employees.find((e) => e.id === TG.id);
 C('Live trùng ca chính chỉ trả chênh lệch; live ngoài ca trả đủ giá', [tgRow.summary.live_day, tgRow.summary.live_night, tgRow.pay.live], [40000, 240000, 280000]);
-// Làm thêm giờ: giờ × lương giờ × 1,5; lương tháng quy lương giờ = 12.000.000 ÷ 24 ÷ 8 = 62.500
+// Làm thêm giờ: giờ × lương giờ × 1,5; lương tháng quy lương giờ = 12.000.000 ÷ 30 ÷ 8 = 50.000
 await api.call('save_timesheet', { book_id: VG, employee_id: TG.id, work_date: '2026-11-29', ot_hours: 2.5 });
 await api.call('att_save_day', { book_id: VG, employee_id: TM.id, work_date: '2026-11-26', status: 'di_lam', ot_hours: 2 });
 const ov = await api.call('att_month', { book_id: VG, month: '2026-11' });
 const og = ov.employees.find((e) => e.id === TG.id); const om = ov.employees.find((e) => e.id === TM.id);
 C('Làm thêm lương giờ: 2,5 giờ × 60.000 × 1,5', [og.summary.ot_hours, og.pay.overtime, og.pay.total - tgRow.pay.total], [2.5, 225000, 225000]);
-C('Làm thêm lương tháng: 2 giờ × 62.500 × 1,5', [om.summary.ot_rate, om.pay.overtime], [62500, 187500]);
+C('Làm thêm lương tháng: 2 giờ × 50.000 × 1,5', [om.summary.ot_rate, om.pay.overtime], [50000, 150000]);
 const ovs = await api.call('create_paysheet', { book_id: VG, from: '2026-11-01', to: '2026-11-30' });
 const ol = (await api.q('paysheet_lines', VG, [['paysheet_id', 'eq', ovs.id]])).find((l) => l.employee_id === TM.id);
-C('Bảng lương ghi tiền làm thêm và cộng vào tổng', [ol.bonus, ol.total], [187500, ol.base + ol.commission + ol.allowance + 187500 - ol.deduction]);
+C('Bảng lương ghi tiền làm thêm và cộng vào tổng', [ol.bonus, ol.total], [150000, ol.base + ol.commission + ol.allowance + 150000 - ol.deduction]);
 await api.call('cancel_paysheet', { book_id: VG, id: ovs.id });
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);
 
