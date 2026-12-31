@@ -139,6 +139,7 @@ function PayForm({ pay, setPay, lunchDefault, stdDays }) {
           <DateInput value={pay.rev_to || ''} onChange={(v) => setPay('rev_to', v || null)} /></Field>
         {hourly && <Field label="Phụ cấp trực fanpage (đ / tháng)" hint="0 = không trực page"><NumInput min={0} value={pay.page} onChange={(v) => setPay('page', v)} /></Field>}
       </div>
+      <ShareSteps pay={pay} setPay={setPay} />
       {hourly && <Check checked={!!pay.live} onChange={(v) => setPay('live', v)}>Có livestream <span className="muted small">— chấm giờ live trưa / tối, giá live đặt ở Thiết lập nhân viên</span></Check>}
       {hourly && pay.page > 0 && <div className="grid">{W('wd', 'Trực page T2–T6')}{W('sat', 'Trực page T7 (tính từ lúc ra ca)')}{W('sun', 'Trực page CN')}</div>}
       <div className="row gap"><Check checked={pay.lunch !== false} onChange={(v) => setPay('lunch', v)}>Hưởng hỗ trợ ăn trưa</Check>
@@ -201,13 +202,35 @@ export function PaysheetNewForm({ onClose }) {
   );
 }
 
+// Đổi tỷ trọng hoa hồng từ ngày: mỗi dòng một mức, áp dụng từ ngày đó trở đi
+function ShareSteps({ pay, setPay }) {
+  const list = pay.share_steps || [];
+  const upd = (i, k, v) => setPay('share_steps', list.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  return (
+    <div className="stack-s">
+      <div className="row gap-s"><b className="small grow">Đổi tỷ trọng hoa hồng từ ngày</b>
+        <Btn small icon="plus" onClick={() => setPay('share_steps', [...list, { from: '', share: null }])}>Thêm mức</Btn></div>
+      {list.map((x, i) => (
+        <div key={i} className="row gap-s">
+          <Field label="Từ ngày"><DateInput value={x.from || ''} onChange={(v) => upd(i, 'from', v)} /></Field>
+          <Field label="Tỷ trọng mới"><NumInput money={false} suffix="%" min={0} max={100} value={x.share} onChange={(v) => upd(i, 'share', v)} /></Field>
+          <Btn small kind="danger" icon="trash" aria-label="Bỏ mức này" onClick={() => setPay('share_steps', list.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      <div className="small muted">{list.length ? `Trước ngày đầu tiên hưởng ${fq(pay.share || 0)}%. Quỹ hoa hồng tính trên doanh thu cả tháng, chia theo doanh thu từng giai đoạn.` : 'Vd. từ 21/12 tỷ trọng đổi từ 30% lên 40%: bấm "Thêm mức", chọn 21/12, nhập 40.'}</div>
+    </div>
+  );
+}
+
+const partsText = (parts) => (parts || []).map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${fq(x.share)}% × ${money(x.fund)}`).join('; ');
+
 const breakdownText = (b) => [
   ...(b.type === 'gio'
     ? [`${fq(b.hours ?? 0)} giờ × ${money(b.hourly)}`, b.live_day_hours || b.live_night_hours ? `live trưa ${fq(b.live_day_hours)} giờ, tối ${fq(b.live_night_hours)} giờ` : '',
       b.page_base ? `fanpage ${money(b.page_base)}${b.page_off ? ` + ${b.page_off_days} ngày nghỉ trực page ${money(b.page_off)}` : ''}` : '']
     : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
       b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
-  (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung${b.rev_to ? ` đến ${dmy(b.rev_to)}` : ''} ${money(b.revenue)})` : '',
+  b.share_parts ? `hoa hồng ${partsText(b.share_parts)} (quỹ ${money(b.fund_paid)}, doanh thu chung ${money(b.revenue)})` : (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung${b.rev_to ? ` đến ${dmy(b.rev_to)}` : ''} ${money(b.revenue)})` : '',
   b.late_days ? `đi muộn ${b.late_days} lần (quỹ trà sữa ${money(b.milk_fund)}, không trừ lương)` : '',
   b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',
   b.lunch_amount ? `ăn trưa ${b.lunch_days} ngày` : '', b.adjust_note ? `ghi chú: ${b.adjust_note}` : '',

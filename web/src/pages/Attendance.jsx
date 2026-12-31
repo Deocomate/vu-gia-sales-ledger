@@ -295,7 +295,7 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này' }) {
     ['Live', p.live, `trưa ${fq(s.live_day_hours)} giờ · tối ${fq(s.live_night_hours)} giờ`, hourly && (p.live > 0 || emp.opts?.live)],
     ['Phụ cấp fanpage', p.page, s.page_off ? `${money(s.page_base)} đ + ${s.page_off_days} ngày nghỉ ca trực page (${fq(s.page_off_hours)} giờ × ${money(s.page_rate)} đ)` : `${money(s.page_base)} đ / tháng`, p.page > 0],
     ['Làm thêm giờ', p.overtime, `${fq(s.ot_hours)} giờ × ${money(s.ot_rate)} đ × 1,5`, p.overtime > 0],
-    ['Hoa hồng', p.commission, `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0],
+    ['Hoa hồng', p.commission, s.share_parts ? `${s.share_parts.map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)}: ${pctText(x.share)} × ${money(x.fund)} đ`).join(' · ')} (quỹ tháng ${money(s.fund_paid)} đ, doanh thu chung ${money(s.revenue)} đ)` : `${pctText(s.share)} × quỹ ${money(s.fund_paid)} đ (doanh thu chung${s.rev_to ? ` đến ${dmy(s.rev_to)}` : ''} ${money(s.revenue)} đ${s.capped ? ', quỹ chạm trần' : ''})`, s.share > 0 || !!s.share_parts],
     ['Hỗ trợ ăn trưa', p.lunch, `${s.lunch_days} ngày T2–T6 × ${money(s.lunch_rate)} đ`, s.lunch_rate > 0],
     ...(p.deductions || []).map((d) => [`${DED_KINDS[d.kind]} ${dmy(d.ded_date)}`, -d.amount, d.note || '', true, d.id]),
   ].filter((l) => l[3]);

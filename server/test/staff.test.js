@@ -221,7 +221,18 @@ await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng'
   pay: { type: 'ngay_cong', rate: 12000000, share: 30, rev_to: '2026-11-20' } });
 const rt = (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TM.id);
 const rg = (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TG.id);
-C('Hoa hồng chỉ tính doanh thu đến ngày ghi trong hồ sơ, người khác vẫn cả tháng', [rt.summary.rev_to, rt.summary.revenue, rt.pay.commission, rg.summary.revenue], ['2026-11-20', 0, 0, 73535000]);
+C('Hoa hồng chỉ tính doanh thu đến ngày ghi trong hồ sơ, người khác vẫn cả tháng', [rt.summary.rev_to, rt.summary.share_parts.map((x) => [x.from, x.to, x.share, x.revenue]), rt.pay.commission, rg.summary.share_parts],
+  ['2026-11-20', [['2026-11-01', '2026-11-20', 30, 0], ['2026-11-21', '2026-11-30', 0, 73535000]], 0, null]);
+// Đổi tỷ trọng từ ngày: quỹ cả tháng chia theo doanh thu từng giai đoạn
+const tr10 = await api.call('save_team_revenue', { book_id: VG, rev_date: '2026-11-10', amount: 26465000 });
+await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', user_id: (await api.one('employees', VG, [['id', 'eq', TM.id]])).user_id,
+  pay: { type: 'ngay_cong', rate: 12000000, share: 30, share_steps: [{ from: '2026-11-21', share: 40 }] } });
+const st2 = (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TM.id);
+const f2 = st2.summary.fund_paid;
+C('Tỷ trọng 30% đến 20/11, 40% từ 21/11', [st2.summary.revenue, st2.summary.share_parts.map((x) => [x.share, x.revenue]), st2.pay.commission],
+  [100000000, [[30, 26465000], [40, 73535000]], Math.round(f2 * 0.26465 * 0.3) + Math.round(f2 * 0.73535 * 0.4)]);
+await E('Đổi tỷ trọng thiếu ngày bị chặn', () => api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', pay: { type: 'ngay_cong', rate: 1, share_steps: [{ share: 40 }] } }), 'chọn ngày');
+await api.call('delete_team_revenue', { book_id: VG, id: tr10.id });
 await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', user_id: rt.linked ? (await api.one('employees', VG, [['id', 'eq', TM.id]])).user_id : null,
   pay: { type: 'ngay_cong', rate: 12000000, share: 30 } });
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);

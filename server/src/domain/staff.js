@@ -59,6 +59,14 @@ function cleanPay(p = {}) {
   // Tính doanh thu chia hoa hồng đến ngày (vd. người nghỉ giữa tháng); để trống = cả kỳ
   const revTo = asDate(p.rev_to);
   if (revTo) out.rev_to = revTo;
+  // Đổi tỷ trọng hoa hồng từ một ngày (vd. từ 21/12 hưởng 40%): áp dụng từ ngày đó trở đi, trước đó theo tỷ trọng chính
+  const steps = (Array.isArray(p.share_steps) ? p.share_steps : []).filter((x) => x && (trimNz(x.from) || num(x.share) != null)).map((x) => {
+    const d = asDate(x.from);
+    if (!d) fail('Đổi tỷ trọng hoa hồng: chọn ngày áp dụng');
+    return { from: d, share: pct0(x.share, 'Tỷ trọng hoa hồng') };
+  }).sort((a, z) => (a.from < z.from ? -1 : 1));
+  if (steps.some((x, i) => i && x.from === steps[i - 1].from)) fail('Đổi tỷ trọng hoa hồng: mỗi ngày một mức');
+  if (steps.length) out.share_steps = steps;
   if (out.std_days != null && (out.std_days <= 0 || out.std_days > 31)) fail('Ngày công chuẩn từ 1 đến 31');
   if (type === 'gio') {
     out.hourly = money0(p.hourly, 'Lương giờ');
@@ -414,6 +422,25 @@ function hourPay(st, pay, ts, from, to) {
   return R;
 }
 
+// Tỷ trọng đổi trong kỳ (đổi tỷ trọng từ ngày / tính doanh thu đến ngày): quỹ hoa hồng tính trên doanh thu cả kỳ rồi chia theo
+// doanh thu từng giai đoạn; mỗi giai đoạn hưởng tỷ trọng của giai đoạn đó. Không đổi gì trong kỳ thì trả null (tính như cũ).
+function shareParts(b, pay, from, to, revTo, cm) {
+  const steps = pay.share_steps || [];
+  const cuts = new Set([from]);
+  for (const x of steps) if (x.from > from && x.from <= to) cuts.add(x.from);
+  if (revTo && revTo >= from) cuts.add(addDays(revTo, 1));
+  const shareAt = (d) => (revTo && d > revTo ? 0 : [...steps].reverse().find((x) => x.from <= d)?.share ?? pay.share);
+  const pts = [...cuts].sort();
+  if (pts.length === 1 && shareAt(from) === pay.share) return null;
+  return pts.map((a, i) => {
+    const z = i + 1 < pts.length ? addDays(pts[i + 1], -1) : to;
+    const share = shareAt(a);
+    const revenue = rnd(teamRevenue(b, a, z));
+    const fund = cm.revenue ? cm.paid * revenue / cm.revenue : 0;
+    return { from: a, to: z, share, revenue, fund: rnd(fund), amount: rnd(fund * share / 100) };
+  });
+}
+
 // Cột của dòng bảng lương: base = lương chính (theo công hoặc theo giờ), ot = tiền live, commission = hoa hồng,
 // allowance = ăn trưa + phụ cấp fanpage, deduction = ứng trước + khoản trừ ghi trong kỳ (từng lần ở detail.deductions);
 // bonus = tiền làm thêm giờ = tổng giờ làm thêm × lương giờ × 1,5 (lương tháng: lương giờ = mức lương ÷ 30 ngày ÷ 8 giờ);
@@ -440,11 +467,12 @@ export function calcPay(b, emp, from, to) {
   const lunchDays = new Set(work.filter((t) => !t.no_lunch && dow(t.work_date) >= 1 && dow(t.work_date) <= 5).map((t) => t.work_date)).size;
   const lunch = rnd(lunchRate * lunchDays);
   const revTo = pay.rev_to && pay.rev_to < to ? pay.rev_to : null;
-  const cm = !revTo ? commissionOf(b, from, to) : commissionFund(st.comm, revTo < from ? 0 : teamRevenue(b, from, revTo));
-  const commission = rnd(cm.paid * pay.share / 100);
+  const cm = commissionOf(b, from, to);
+  const parts = shareParts(b, pay, from, to, revTo, cm);
+  const commission = parts ? rnd(parts.reduce((t, x) => t + x.amount, 0)) : rnd(cm.paid * pay.share / 100);
   const detail = { type: pay.type, rate: pay.rate, std_days: stdDays, days, paid_days: paidDays, half_days: halfDays, leave_days: leaveDays, absent_days: absentDays,
     revenue: cm.revenue, share: pay.share, fund: cm.fund, cap: cm.cap, fund_paid: rnd(cm.paid), capped: cm.capped,
-    lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: lunch, rev_to: revTo };
+    lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: lunch, rev_to: revTo, share_parts: parts };
   let base = rnd(pay.rate / stdDays * paidDays); let live = 0; let page = 0;
   if (pay.type === 'gio') {
     const h = hourPay(st, pay, ts, from, to);
