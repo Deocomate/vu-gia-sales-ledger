@@ -35,29 +35,46 @@ export function printPayslip(l, sheet, who, { shop = '' } = {}) {
     ['Cộng / trừ thêm', l.adjust, b.adjust_note, l.adjust],
     ...(b.deductions?.length ? b.deductions.map((d) => [`${DED[d.kind] || 'Khoản trừ'} ${dmy(d.ded_date)}`, -d.amount, d.note, true]) : [['Ứng trước / khoản trừ', -l.deduction, '', l.deduction]]),
   ].filter((r) => r[3]);
-  const body = rows.map(([lb, v, sub]) => `<tr><td>${esc(lb)}${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</td><td class="n${v < 0 ? ' neg' : ''}">${money(v)}</td></tr>`).join('');
   const chot = sheet.status === 'chot';
+  return printCard({
+    shop, who, rows, total: l.total, title: `${who.name} ${sheet.code || ''}`,
+    period: `${esc(sheet.name || '')}<br>Kỳ ${dmy(sheet.period_from)} – ${dmy(sheet.period_to)} · ${esc(sheet.code || '')}`,
+    extra: [chot && l.paid ? ['Đã trả', l.paid] : null, chot && l.unpaid > 0 ? ['Còn cần trả', l.unpaid] : null].filter(Boolean),
+    note: sheet.status === 'tam' ? 'Bảng lương đang tạm tính, chưa chốt' : '',
+  });
+}
+
+// Thẻ lương tạm tính của tháng (khung "Lương tạm tính" ở Bảng chấm công / Chấm công của tôi); rows: [nhãn, số tiền, diễn giải]
+export function printPayCard({ rows, total, who, month, from, to }, { shop = '' } = {}) {
+  return printCard({
+    shop, who, rows, total, title: `${who.name} tháng ${month}`,
+    period: `Tháng ${Number(month.slice(5))}/${month.slice(0, 4)}${from && to ? `<br>Từ ${dmy(from)} đến ${dmy(to)}` : ''}`,
+    note: 'Lương tạm tính theo chấm công và doanh thu đến ngày in; số chính thức theo bảng lương được chốt.',
+  });
+}
+
+function printCard({ shop, who, rows, total, title, period, extra = [], note = '' }) {
+  const body = rows.map(([lb, v, sub]) => `<tr><td>${esc(lb)}${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</td><td class="n">${money(v)}</td></tr>`).join('');
   const w = window.open('', '_blank');
   if (!w) return false;
-  w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Thẻ lương ${esc(who.name)} ${esc(sheet.code)}</title><style>
+  w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Thẻ lương ${esc(title)}</title><style>
     @page { size: A5 portrait; margin: 10mm } * { box-sizing: border-box }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 10.5pt; color: #000 }
     .shop { font-weight: bold; font-size: 11pt; text-transform: uppercase } h1 { font-size: 15pt; text-align: center; margin: 5mm 0 1mm }
-    .per { text-align: center; margin-bottom: 4mm } .info { display: flex; justify-content: space-between; gap: 4mm; margin-bottom: 3mm }
+    .per { text-align: center; margin-bottom: 4mm } .info { margin-bottom: 3mm }
     table { width: 100%; border-collapse: collapse } td { border-bottom: 1px solid #bbb; padding: 1.6mm 1mm; vertical-align: top }
-    td.n { text-align: right; white-space: nowrap; width: 32mm } .neg { color: #000 } .sub { font-size: 8.5pt; color: #444 }
+    td.n { text-align: right; white-space: nowrap; width: 32mm } .sub { font-size: 8.5pt; color: #444 }
     tr.tot td { border-top: 2px solid #000; border-bottom: 2px solid #000; font-weight: bold; font-size: 12pt }
-    .pay td { border: 0; font-size: 9.5pt } .tam { text-align: center; font-style: italic; margin-top: 2mm }
+    .pay td { border: 0; font-size: 9.5pt } .tam { text-align: center; font-style: italic; font-size: 9pt; margin-top: 2mm }
     .sign { display: flex; justify-content: space-around; text-align: center; margin-top: 7mm } .sign div { width: 45% } .sign i { display: block; font-size: 8.5pt; margin-bottom: 18mm }
   </style></head><body>
     <div class="shop">${esc(shop)}</div>
     <h1>THẺ LƯƠNG</h1>
-    <div class="per">${esc(sheet.name || '')}<br>Kỳ ${dmy(sheet.period_from)} – ${dmy(sheet.period_to)} · ${esc(sheet.code || '')}</div>
-    <div class="info"><span>Nhân viên: <b>${esc(who.name)}</b>${who.code ? ` (${esc(who.code)})` : ''}</span></div>
-    <table>${body}<tr class="tot"><td>Thực nhận</td><td class="n">${money(l.total)} đ</td></tr>
-      ${chot && l.paid ? `<tr class="pay"><td>Đã trả</td><td class="n">${money(l.paid)} đ</td></tr>` : ''}
-      ${chot && l.unpaid > 0 ? `<tr class="pay"><td>Còn cần trả</td><td class="n">${money(l.unpaid)} đ</td></tr>` : ''}</table>
-    ${sheet.status === 'tam' ? '<div class="tam">Bảng lương đang tạm tính, chưa chốt</div>' : ''}
+    <div class="per">${period}</div>
+    <div class="info">Nhân viên: <b>${esc(who.name)}</b>${who.code ? ` (${esc(who.code)})` : ''}</div>
+    <table>${body}<tr class="tot"><td>Thực nhận</td><td class="n">${money(total)} đ</td></tr>
+      ${extra.map(([lb, v]) => `<tr class="pay"><td>${esc(lb)}</td><td class="n">${money(v)} đ</td></tr>`).join('')}</table>
+    ${note ? `<div class="tam">${esc(note)}</div>` : ''}
     <div class="sign"><div><b>Người lập</b><i>(Ký, ghi rõ họ tên)</i></div><div><b>Nhân viên</b><i>(Ký, ghi rõ họ tên)</i></div></div>
     <script>window.onload = () => { window.print(); }</script></body></html>`);
   w.document.close();

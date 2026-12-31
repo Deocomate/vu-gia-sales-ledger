@@ -9,7 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp, useAction, useRpcData } from '../lib/store.jsx';
 import { money, qty as fq, dmy, todayVN, addDays, addMonths, match } from '../lib/format.js';
 import { exportXlsx } from '../lib/excel.js';
-import { printPayslip } from '../lib/payslip.js';
+import { printPayslip, printPayCard } from '../lib/payslip.js';
 import {
   Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, DateInput, ConfirmBtn, usePageTab,
 } from '../components/ui.jsx';
@@ -321,7 +321,8 @@ function CommissionBox({ emp, data }) {
   );
 }
 
-function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward, revEdit }) {
+function PayCard({ emp, data, title = 'Lương tạm tính tháng này', onReward, revEdit }) {
+  const { book, toast } = useApp();
   const p = emp.pay; const s = emp.summary;
   if (!p) return null;
   const leave = s.leave_days ? ` (gồm ${s.leave_days} ngày nghỉ có lương)` : '';
@@ -341,6 +342,9 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward, rev
   return (
     <section className="card stack-s att-pay">
       <div className="att-pay-head"><span className="small muted">{title}</span><span className="att-total">{money(p.total)} đ</span></div>
+      {data && <div><Btn small icon="print" onClick={() => {
+        if (!printPayCard({ rows: lines.map(([l, v, sub]) => [l, v, sub]), total: p.total, who: { name: emp.name, code: emp.code }, month: data.month, from: data.from, to: data.to }, { shop: book?.name })) toast('Trình duyệt chặn cửa sổ in — hãy cho phép cửa sổ bật lên', 'err');
+      }}>In thẻ lương</Btn></div>}
       {onReward && <div><Btn small icon="plus" onClick={() => onReward({})}>Thưởng</Btn></div>}
       {lines.map(([l, v, sub, , k, rw]) => (rw && onReward
         ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
@@ -553,7 +557,7 @@ export function MyAttendancePage() {
               <Legend />
             </section>
             <div className="stack">
-              <PayCard emp={emp} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : `Lương tạm tính tháng ${Number(month.slice(5))}`} />
+              <PayCard emp={emp} data={data} title={month === data.today.slice(0, 7) ? 'Lương tạm tính tháng này' : `Lương tạm tính tháng ${Number(month.slice(5))}`} />
               <DeductionCard data={data} emp={emp} onEdit={setDed} self />
               <SpendCard data={data} emp={emp} onEdit={setSpd} self />
               <MilkCard data={data} emp={emp} />
@@ -804,7 +808,7 @@ export function AttendanceBoardPage(props) {
                 <Legend />
               </section>
               <div className="stack">
-                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} revEdit={data} />}
+                {pay && <PayCard emp={emp} data={data} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} revEdit={data} />}
                 {pay && <DeductionCard data={data} emp={emp} onEdit={setDed} />}
                 {pay && <SpendCard data={data} emp={emp} onEdit={setSpd} />}
                 <MilkCard data={data} emp={emp} />
