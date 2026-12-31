@@ -284,7 +284,26 @@ function Kpis({ data, emp }) {
   );
 }
 
-function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
+// Ô "Tính doanh thu đến ngày" ngay dưới dòng Hoa hồng (người quản lý lương): để trống = cả tháng
+function RevToBox({ emp }) {
+  const { run, busy } = useAction();
+  const cur = emp.pay.rev_to || '';
+  const [v, setV] = useState(cur);
+  useEffect(() => setV(cur), [cur]);
+  const save = (d) => run('set_commission_share', { employee_id: emp.id, rev_to: d || null },
+    d ? `Hoa hồng của ${emp.name} tính doanh thu đến ${dmy(d)}` : `Hoa hồng của ${emp.name} tính doanh thu cả tháng`);
+  return (
+    <div className="row gap-s wrap att-revto">
+      <span className="small">Tính doanh thu đến ngày</span>
+      <DateInput value={v} onChange={(d) => setV(d || '')} style={{ maxWidth: 170 }} />
+      {v !== cur && <Btn small kind="primary" busy={busy} onClick={() => save(v)}>Lưu</Btn>}
+      {cur && v === cur && <Btn small busy={busy} onClick={() => save(null)}>Bỏ, tính cả tháng</Btn>}
+      {!cur && <span className="small muted">Để trống = cả tháng; chọn ngày khi nhân viên nghỉ giữa tháng</span>}
+    </div>
+  );
+}
+
+function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward, revEdit }) {
   const p = emp.pay; const s = emp.summary;
   if (!p) return null;
   const leave = s.leave_days ? ` (gồm ${s.leave_days} ngày nghỉ có lương)` : '';
@@ -306,7 +325,10 @@ function PayCard({ emp, title = 'Lương tạm tính tháng này', onReward }) {
       {onReward && <div><Btn small icon="plus" onClick={() => onReward({})}>Thưởng</Btn></div>}
       {lines.map(([l, v, sub, , k, rw]) => (rw && onReward
         ? <button key={k} type="button" className="row att-payline att-ded" onClick={() => onReward(rw)}><span className="grow">{l}<div className="small muted">{sub}</div></span><b className="good">{money(v)}</b></button>
-        : <div key={k || l} className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
+        : <React.Fragment key={k || l}>
+          <div className="row att-payline"><span className="grow">{l}<div className="small muted">{sub}</div></span><b className={v < 0 ? 'bad' : rw ? 'good' : undefined}>{money(v)}</b></div>
+          {l === 'Hoa hồng' && revEdit && <RevToBox emp={emp} />}
+        </React.Fragment>
       ))}
       {!p.rewards?.length && <div className="row att-payline"><span className="grow">Thưởng<div className="small muted">{onReward ? 'Chưa có — chủ cửa hàng bấm "Thêm thưởng" để điền' : 'Chưa có thưởng trong tháng'}</div></span><b>0</b></div>}
       {onReward && <div className="row gap-s"><Btn small kind="primary" icon="plus" onClick={() => onReward({})}>Thêm thưởng</Btn><span className="small muted">Chỉ chủ cửa hàng điền; bấm vào dòng thưởng để sửa / xóa</span></div>}
@@ -717,7 +739,7 @@ export function AttendanceBoardPage(props) {
                 <Legend />
               </section>
               <div className="stack">
-                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} />}
+                {pay && <PayCard emp={emp} title="Lương tạm tính" onReward={can('owner') ? setRew : undefined} revEdit />}
                 {pay && <DeductionCard data={data} emp={emp} onEdit={setDed} />}
                 <MilkCard data={data} emp={emp} />
                 <Kpis data={data} emp={emp} />

@@ -66,6 +66,8 @@ await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'thu_kh
 C('Thu một phần: vẫn chưa tính', (await api.call('att_month', { book_id: TH, month: today.slice(0, 7) })).revenue_parts.sales, 0);
 await api.call('create_payment', { book_id: TH, request_id: rid(), kind: 'thu_khach', fund_id: fund, party_id: kh, amount: 700000, date: today, auto_allocate: true });
 C('Đặt nhanh tỷ trọng hoa hồng', (await api.call('set_commission_share', { book_id: TH, employee_id: D.id, share: 3 })).share, 3);
+C('Đặt nhanh ngày chốt doanh thu giữ tỷ trọng', JSON.stringify(await api.call('set_commission_share', { book_id: TH, employee_id: D.id, rev_to: '2026-12-15' })), JSON.stringify({ share: 3, rev_to: '2026-12-15' }));
+C('Bỏ ngày chốt doanh thu', (await api.call('set_commission_share', { book_id: TH, employee_id: D.id, rev_to: null })).rev_to, null);
 const month = await api.call('att_month', { book_id: TH, month: today.slice(0, 7) });
 const ord = month.orders.find((o) => o.staff === 'nguyễn d ');
 C('Doanh thu chung tự lấy doanh thu đơn đã giao (tiền hàng, không phí ship) cộng phần nhập tay',

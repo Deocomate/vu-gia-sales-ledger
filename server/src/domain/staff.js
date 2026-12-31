@@ -357,9 +357,11 @@ export function set_commission_share(p) {
   requirePerm(b, 'quan_ly_luong');
   const e = one(`select id, pay from employees where id = ? and book_id = ?`, p.employee_id, b);
   if (!e) fail('Không tìm thấy nhân viên');
-  const pay = cleanPay({ ...json(e.pay), share: p.share });
+  const old = json(e.pay);
+  // Gửi kèm rev_to thì đổi ngày chốt doanh thu tính hoa hồng (null = cả kỳ); không gửi share thì giữ tỷ trọng cũ
+  const pay = cleanPay({ ...old, share: 'share' in p ? p.share : old.share, rev_to: 'rev_to' in p ? p.rev_to : old.rev_to });
   run(`update employees set pay = ? where id = ?`, JSON.stringify(pay), e.id);
-  return { share: pay.share };
+  return { share: pay.share, rev_to: pay.rev_to || null };
 }
 
 // Quỹ hoa hồng của kỳ trên doanh thu chung: bậc thang, giới hạn bởi trần % lãi đóng góp
