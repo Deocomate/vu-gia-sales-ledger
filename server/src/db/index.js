@@ -11,7 +11,7 @@ import { addAnamtileBook, defaultDocs, VARIANTS } from '../domain/books.js';
 import { DEFAULT_ROLES } from '../lib/labels.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 26;
 
 // Bảng ghi nhật ký chỉnh sửa; cột bỏ qua khi so sánh UPDATE (do hệ thống tự cập nhật)
 const AUDIT_TABLES = {
@@ -150,6 +150,7 @@ const ADDED_COLUMNS = [
   ['timesheets', 'self_marked', 'integer not null default 0'],
   ['timesheets', 'no_lunch', 'integer not null default 0'],
   ['timesheets', 'late', 'integer not null default 0'],
+  ['paysheet_lines', 'reward', 'real not null default 0'],
   ['sales_orders', 'no_bonus', 'integer not null default 0'],
   ['messenger_pages', 'sync_status', 'text'], ['messenger_pages', 'sync_cursor', 'text'], ['messenger_pages', 'sync_note', 'text'],
   ['messenger_pages', 'sync_at', 'text'], ['messenger_pages', 'sync_count', 'integer not null default 0'], ['messenger_pages', 'sync_next_at', 'text'],

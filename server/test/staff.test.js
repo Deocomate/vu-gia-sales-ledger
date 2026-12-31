@@ -97,6 +97,13 @@ await api.call('adjust_paysheet_line', { book_id: TH, id: la.id, adjust: 875000 
 await api.call('recalc_paysheet', { book_id: TH, id: ps.id });
 const la2 = await line(ps.id, A.code);
 C('Tính lại giữ khoản cộng tay', [la2.adjust, la2.total, la2.breakdown.adjust_note], [875000 - lunchA, 2000000, 'Thưởng chuyên cần']);
+// Thưởng: chủ cửa hàng điền, cộng vào tổng, tính lại vẫn giữ
+await api.call('reward_paysheet_line', { book_id: TH, id: la2.id, reward: 500000, note: 'Vượt doanh số' });
+await api.call('recalc_paysheet', { book_id: TH, id: ps.id });
+const lr = await line(ps.id, A.code);
+C('Thưởng cộng vào tổng lương, tính lại vẫn giữ', [lr.reward, lr.total, lr.breakdown.reward_note], [500000, 2500000, 'Vượt doanh số']);
+await E('Thưởng không âm', () => api.call('reward_paysheet_line', { book_id: TH, id: lr.id, reward: -1 }), 'không được âm');
+await api.call('reward_paysheet_line', { book_id: TH, id: lr.id, reward: 0 });
 // Ứng trước / khoản trừ: từng lần một dòng, tự cập nhật bảng lương tạm tính, hiện chi tiết
 const u1 = await api.call('save_pay_deduction', { book_id: TH, employee_id: A.id, ded_date: d1, kind: 'ung_truoc', amount: 300000, note: 'Ứng tiền mặt' });
 await api.call('save_pay_deduction', { book_id: TH, employee_id: A.id, ded_date: daysAgo(2), kind: 'khau_tru', amount: 100000, note: 'Mua dép' });
@@ -220,6 +227,12 @@ await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng'
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);
 
 G('Quyền');
+const rewardLine = (await api.q('paysheet_lines', TH))[0].id;
+const ql = await api.user('ql@gomsu.vn');
+await api.call('upsert_member', { book_id: TH, email: 'ql@gomsu.vn', role: 'staff', perms: { quan_ly_luong: true } });
+api.as(ql);
+await E('Người quản lý lương (không phải chủ) không điền được thưởng', () => api.call('reward_paysheet_line', { book_id: TH, id: rewardLine, reward: 1 }), 'Chỉ chủ cửa hàng');
+api.as(owner);
 const nv = await api.user('nv@gomsu.vn');
 await api.call('upsert_member', { book_id: TH, email: 'nv@gomsu.vn', role: 'staff', perms: { cham_cong: true } });
 const F = await api.call('save_employee', { book_id: TH, name: 'Võ F', email: 'f@nv.vn', pay: { rate: 4680000 } });

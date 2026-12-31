@@ -461,6 +461,7 @@ export function MyAttendancePage() {
               { key: 'd', label: 'Ứng / trừ', align: 'right', render: (l) => (l.deduction ? <><span className="bad">{money(-l.deduction)}</span>
                 {(l.breakdown?.deductions || []).map((d) => <div key={d.id} className="cell-sub">{DED_KINDS[d.kind]} {dmy(d.ded_date)}: {money(d.amount)}{d.note ? ` · ${d.note}` : ''}</div>)}</> : '—') },
               { key: 'j', label: 'Cộng / trừ thêm', align: 'right', render: (l) => (l.adjust ? <>{money(l.adjust)}{l.breakdown?.adjust_note && <div className="cell-sub">{l.breakdown.adjust_note}</div>}</> : '—') },
+              { key: 'w', label: 'Thưởng', align: 'right', render: (l) => (l.reward ? <>{money(l.reward)}{l.breakdown?.reward_note && <div className="cell-sub">{l.breakdown.reward_note}</div>}</> : '—') },
               { key: 't', label: 'Thực nhận', align: 'right', render: (l) => <b>{money(l.total)}</b> },
               { key: 's', label: 'Trạng thái', render: (l) => (l.status === 'tam' ? <Pill tone="warn">Tạm tính</Pill> : l.unpaid > 0 ? <Pill tone="info">Chờ trả {money(l.unpaid)}</Pill> : <Pill tone="good">Đã trả</Pill>) },
             ]} />

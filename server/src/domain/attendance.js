@@ -62,7 +62,7 @@ export function att_month(p) {
     };
   });
   // Phiếu lương của tháng đang xem (kỳ lương giao với tháng), không lẫn bảng lương tháng khác
-  const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust,
+  const payslips = me ? all(`select l.id, s.code, s.name, s.period_from, s.period_to, s.status, l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust, l.reward,
       l.total, l.paid, l.unpaid, l.breakdown
     from v_paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.employee_id = ? and s.status <> 'huy' and s.period_from <= ? and s.period_to >= ?
     order by s.period_from desc`, me.id, to, from)

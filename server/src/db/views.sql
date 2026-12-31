@@ -803,7 +803,7 @@ from commission_tables c;
 
 create view v_paysheet_lines as
 select l.id, l.paysheet_id, l.book_id, l.employee_id, e.code as employee_code, e.name as employee_name, e.title,
-  l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust, l.total, l.breakdown, l.expense_id,
+  l.base, l.ot, l.bonus, l.commission, l.allowance, l.deduction, l.adjust, l.reward, l.total, l.breakdown, l.expense_id,
   coalesce(x.paid, 0) as paid, case when l.expense_id is null then l.total else coalesce(x.unpaid, 0) end as unpaid
 from paysheet_lines l join employees e on e.id = l.employee_id left join v_expenses x on x.id = l.expense_id;
 

@@ -551,18 +551,33 @@ const openSheet = (id) => {
   return ps;
 };
 
-// Tính lại theo chấm công / doanh số mới nhất (chỉ khi còn tạm tính); giữ khoản cộng/trừ tay
+// Tính lại theo chấm công / doanh số mới nhất (chỉ khi còn tạm tính); giữ khoản cộng/trừ tay và thưởng
 export function recalc_paysheet(p) {
   const ps = openSheet(p.id);
   if (ps.status !== 'tam') fail('Bảng lương đã chốt hoặc đã hủy');
-  const adj = Object.fromEntries(all(`select employee_id, adjust, breakdown from paysheet_lines where paysheet_id = ?`, ps.id).map((l) => [l.employee_id, l]));
+  const adj = Object.fromEntries(all(`select employee_id, adjust, reward, breakdown from paysheet_lines where paysheet_id = ?`, ps.id).map((l) => [l.employee_id, l]));
   const n = fillLines(ps.book_id, ps, Object.keys(adj).length ? Object.keys(adj) : null);
   for (const [eid, l] of Object.entries(adj)) {
-    if (!l.adjust) continue;
-    const note = json(l.breakdown).adjust_note ?? null;
-    run(`update paysheet_lines set adjust = ?, total = total + ?, breakdown = json_set(breakdown, '$.adjust_note', ?) where paysheet_id = ? and employee_id = ?`, l.adjust, l.adjust, note, ps.id, eid);
+    if (!l.adjust && !l.reward) continue;
+    const bd = json(l.breakdown);
+    run(`update paysheet_lines set adjust = ?, reward = ?, total = total + ? + ?, breakdown = json_set(breakdown, '$.adjust_note', ?, '$.reward_note', ?)
+      where paysheet_id = ? and employee_id = ?`, l.adjust, l.reward, l.adjust, l.reward, bd.adjust_note ?? null, bd.reward_note ?? null, ps.id, eid);
   }
   return { lines: n };
+}
+
+// Thưởng của từng người trong bảng lương tạm tính: chỉ chủ cửa hàng điền; cộng vào tổng lương
+export function reward_paysheet_line(p) {
+  const l = one(`select l.*, s.status, s.book_id as b from paysheet_lines l join paysheets s on s.id = l.paysheet_id where l.id = ?`, p.id);
+  if (!l) fail('Không tìm thấy dòng bảng lương');
+  requirePerm(l.b, 'quan_ly_luong');
+  if (!isOwner(l.b)) fail('Chỉ chủ cửa hàng được điền thưởng');
+  if (l.status !== 'tam') fail('Bảng lương đã chốt hoặc đã hủy');
+  const r = rnd(num(p.reward) ?? 0);
+  if (r < 0) fail('Thưởng không được âm');
+  const total = l.total - l.reward + r;
+  run(`update paysheet_lines set reward = ?, total = ?, breakdown = json_set(breakdown, '$.reward_note', ?) where id = ?`, r, total, trimNz(p.note), l.id);
+  return { total };
 }
 
 export function adjust_paysheet_line(p) {
