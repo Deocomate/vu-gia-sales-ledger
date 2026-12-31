@@ -112,6 +112,9 @@ export function EmployeeForm({ id, onClose }) {
   );
 }
 
+// Các lần tăng / giảm lương từ ngày (đặt ở Bảng chấm công › bảng Hoa hồng từng người, cột Mức lương)
+const stepsHint = (pay) => (pay.pay_steps?.length ? `Mức ban đầu. Đã đổi: ${pay.pay_steps.map((x) => `từ ${dmy(x.from)} ${money(x.amount)}`).join('; ')}` : undefined);
+
 // Thiết lập lương: lương tháng chia theo công, hoặc lương theo giờ + live + phụ cấp fanpage; tỷ trọng hoa hồng; ăn trưa.
 // Dòng dưới cùng diễn giải bằng số.
 function PayForm({ pay, setPay, lunchDefault, stdDays }) {
@@ -130,8 +133,8 @@ function PayForm({ pay, setPay, lunchDefault, stdDays }) {
       <div className="grid">
         <Field label="Hình thức lương"><Select value={pay.type || 'ngay_cong'} onChange={(v) => setPay('type', v)}
           options={[{ value: 'ngay_cong', label: 'Lương tháng theo công' }, { value: 'gio', label: 'Lương theo giờ + live' }]} /></Field>
-        {hourly ? <Field label="Lương giờ (đ / giờ ca chính)" required><NumInput value={pay.hourly} onChange={(v) => setPay('hourly', v)} /></Field> : <>
-          <Field label="Lương tháng (đã thỏa thuận)" required><NumInput value={pay.rate} onChange={(v) => setPay('rate', v)} /></Field>
+        {hourly ? <Field label="Lương giờ (đ / giờ ca chính)" required hint={stepsHint(pay)}><NumInput value={pay.hourly} onChange={(v) => setPay('hourly', v)} /></Field> : <>
+          <Field label="Lương tháng (đã thỏa thuận)" required hint={stepsHint(pay)}><NumInput value={pay.rate} onChange={(v) => setPay('rate', v)} /></Field>
           <Field label="Ngày công chuẩn" hint={`Để trống: theo thiết lập chung (${stdDays})`}><NumInput money={false} min={1} max={31} value={pay.std_days} onChange={(v) => setPay('std_days', v)} /></Field>
         </>}
         <Field label="Tỷ trọng hoa hồng" hint="Phần trăm của quỹ hoa hồng tháng (quỹ bậc thang trên doanh thu chung). 0 = không hưởng">

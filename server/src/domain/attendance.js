@@ -6,7 +6,7 @@
 // Dùng chung bản ghi chấm công với bảng lương: chốt bảng lương thì ngày trong kỳ bị khóa với tất cả mọi người.
 import { ctx, fail, one, all, nz, today, json, addDays, addMonths, inList } from '../lib/context.js';
 import { requirePerm, can } from './access.js';
-import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, writeDeduction, removeDeduction, writeSpend, removeSpend, staffSettings, revenueParts, revenueOrders, commissionOf, sharePlan } from './staff.js';
+import { calcPay, MILK_FEE, WORK_STATUSES, writeTimesheet, removeTimesheet, writeDeduction, removeDeduction, writeSpend, removeSpend, staffSettings, revenueParts, revenueOrders, commissionOf, sharePlan, payPlan } from './staff.js';
 
 // Hồ sơ nhân viên của người đang đăng nhập trong sổ này (nếu có)
 export const myEmployee = (b) => one(`select * from employees where book_id = ? and user_id = ? and active = 1 order by created_at limit 1`, b, ctx.uid);
@@ -45,7 +45,7 @@ export function att_month(p) {
   const revenues = owner ? all(`select id, rev_date, amount, note from team_revenues where book_id = ? and rev_date between ? and ? order by rev_date desc, created_at desc`, b, from, to) : [];
   const orders = owner ? revenueOrders(b, from, to) : [];
   const parts = owner || me ? revenueParts(b, from, to) : null;
-  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions', 'spends', 'ot_rate', 'ot_amount'];
+  const PAY_ONLY = ['rate', 'hourly', 'revenue', 'share', 'fund', 'cap', 'fund_paid', 'capped', 'page_rate', 'page_base', 'page_off', 'page', 'live_day', 'live_night', 'lunch_amount', 'deductions', 'spends', 'ot_rate', 'ot_amount', 'rate_parts'];
   const people = emps.map((e) => {
     const c = calcPay(b, e, from, to);
     const mine = entries.filter((t) => t.employee_id === e.id);
@@ -58,7 +58,7 @@ export function att_month(p) {
       opts: { live: !!json(e.pay).live, page: !!json(e.pay).page },
       summary,
       pay: showPay ? { type: c.detail.type, rate: c.detail.rate, hourly: c.detail.hourly ?? null, base: c.base, live: c.ot, overtime: c.bonus, commission: c.commission,
-        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, rev_to: json(e.pay).rev_to || null, share_plan: sharePlan(e.pay, from, to), deduction: c.deduction, deductions: c.detail.deductions, reward: c.reward, rewards: c.detail.rewards, spend: c.spend, spends: c.detail.spends, total: c.total } : null,
+        lunch: c.detail.lunch_amount, page: c.detail.page ?? 0, rev_to: json(e.pay).rev_to || null, share_plan: sharePlan(e.pay, from, to), pay_plan: payPlan(e.pay, from, to), deduction: c.deduction, deductions: c.detail.deductions, reward: c.reward, rewards: c.detail.rewards, spend: c.spend, spends: c.detail.spends, total: c.total } : null,
     };
   });
   // Phiếu lương của tháng đang xem (kỳ lương giao với tháng), không lẫn bảng lương tháng khác

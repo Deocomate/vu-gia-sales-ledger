@@ -67,6 +67,15 @@ function cleanPay(p = {}) {
   }).sort((a, z) => (a.from < z.from ? -1 : 1));
   if (steps.some((x, i) => i && x.from === steps[i - 1].from)) fail('Đổi tỷ trọng hoa hồng: mỗi ngày một mức');
   if (steps.length) out.share_steps = steps;
+  // Đổi mức lương từ một ngày (vd. từ 15/01 lương 8.000.000): mức của hình thức đang dùng (lương tháng, hoặc lương giờ),
+  // áp dụng từ ngày đó trở đi; trước ngày đầu tiên theo mức chính
+  const ps = (Array.isArray(p.pay_steps) ? p.pay_steps : []).filter((x) => x && (trimNz(x.from) || num(x.amount) != null)).map((x) => {
+    const d = asDate(x.from);
+    if (!d) fail('Đổi mức lương: chọn ngày áp dụng');
+    return { from: d, amount: money0(x.amount, 'Mức lương mới') };
+  }).sort((a, z) => (a.from < z.from ? -1 : 1));
+  if (ps.some((x, i) => i && x.from === ps[i - 1].from)) fail('Đổi mức lương: mỗi ngày một mức');
+  if (ps.length) out.pay_steps = ps;
   if (out.std_days != null && (out.std_days <= 0 || out.std_days > 31)) fail('Ngày công chuẩn từ 1 đến 31');
   if (type === 'gio') {
     out.hourly = money0(p.hourly, 'Lương giờ');
@@ -397,6 +406,32 @@ export function set_commission_periods(p) {
   return { ...sharePlan(pay, from, to), rev_to: pay.rev_to || null };
 }
 
+// Mức lương chính (lương tháng hoặc lương giờ) hưởng vào một ngày, theo các lần đổi mức lương
+const mainRate = (pay) => (pay.type === 'gio' ? pay.hourly : pay.rate);
+const rateAt = (pay, d) => [...(pay.pay_steps || [])].reverse().find((x) => x.from <= d)?.amount ?? mainRate(pay);
+// Các đoạn của kỳ chia theo ngày đổi mức lương, mỗi đoạn một mức
+function paySegments(pay, from, to) {
+  const pts = [from, ...(pay.pay_steps || []).map((x) => x.from).filter((d) => d > from && d <= to)];
+  return pts.map((a, i) => ({ from: a, to: i + 1 < pts.length ? addDays(pts[i + 1], -1) : to, rate: rateAt(pay, a) }));
+}
+// Mức lương của một tháng nhìn theo giai đoạn: mức từ đầu tháng + các lần đổi trong tháng
+export function payPlan(payRaw, from, to) {
+  const pay = cleanPay(json(payRaw));
+  return { type: pay.type, start: rateAt(pay, from), steps: (pay.pay_steps || []).filter((x) => x.from > from && x.from <= to), all: pay.pay_steps || [], base: mainRate(pay) };
+}
+
+// Đặt mức lương chính và các lần đổi mức lương từ ngày (từ bảng chấm công). Bảng lương đã chốt giữ nguyên số cũ.
+export function set_pay_steps(p) {
+  const b = p.book_id;
+  requirePerm(b, 'quan_ly_luong');
+  const e = one(`select id, pay from employees where id = ? and book_id = ?`, p.employee_id, b);
+  if (!e) fail('Không tìm thấy nhân viên');
+  const old = cleanPay(json(e.pay));
+  const pay = cleanPay({ ...old, [old.type === 'gio' ? 'hourly' : 'rate']: 'base' in p ? p.base : mainRate(old), pay_steps: Array.isArray(p.steps) ? p.steps : old.pay_steps });
+  run(`update employees set pay = ? where id = ?`, JSON.stringify(pay), e.id);
+  return payPlan(pay, today(), today());
+}
+
 // Quỹ hoa hồng của kỳ trên doanh thu chung: bậc thang, giới hạn bởi trần % lãi đóng góp
 export function commissionFund(c, revenue) {
   const rev = Math.max(0, revenue || 0);
@@ -493,7 +528,8 @@ export function calcPay(b, emp, from, to) {
   const days = [...dayW.values()].reduce((s, w) => s + w, 0);
   const halfDays = [...dayW.values()].filter((w) => w === 0.5).length;
   // Nghỉ có phép có lương tính như một ngày công; nghỉ có phép không lương không tính
-  const leaveDays = new Set(ts.filter((t) => t.status === 'nghi_phep' && !dayW.has(t.work_date)).map((t) => t.work_date)).size;
+  const leaveSet = new Set(ts.filter((t) => t.status === 'nghi_phep' && !dayW.has(t.work_date)).map((t) => t.work_date));
+  const leaveDays = leaveSet.size;
   const absentDays = new Set(ts.filter((t) => t.status === 'nghi_khong_phep').map((t) => t.work_date)).size;
   const stdDays = pay.std_days || st.std_days;
   const paidDays = days + leaveDays;
@@ -508,15 +544,30 @@ export function calcPay(b, emp, from, to) {
   const detail = { type: pay.type, rate: pay.rate, std_days: stdDays, days, paid_days: paidDays, half_days: halfDays, leave_days: leaveDays, absent_days: absentDays,
     revenue: cm.revenue, share: pay.share, fund: cm.fund, cap: cm.cap, fund_paid: rnd(cm.paid), capped: cm.capped,
     lunch_days: lunchDays, lunch_rate: lunchRate, lunch_amount: lunch, rev_to: revTo, share_parts: parts };
-  let base = rnd(pay.rate / stdDays * paidDays); let live = 0; let page = 0;
+  // Đổi mức lương trong kỳ: mỗi đoạn tính theo mức của đoạn đó (công / giờ / giờ làm thêm trong đoạn)
+  const segs = paySegments(pay, from, to);
+  const last = segs[segs.length - 1].rate;
+  const withRate = (r) => (pay.type === 'gio' ? { ...pay, hourly: r } : { ...pay, rate: r });
+  const tsIn = (g) => ts.filter((t) => t.work_date >= g.from && t.work_date <= g.to);
+  const otRateOf = (r) => (pay.type === 'gio' ? r : rnd(r / 30 / 8, 2));
+  const paidIn = (g) => [...dayW].reduce((t, [d, w]) => t + (d >= g.from && d <= g.to ? w : 0), 0) + [...leaveSet].filter((d) => d >= g.from && d <= g.to).length;
+  if (pay.type !== 'gio') detail.rate = last;
+  for (const g of segs) g.base = pay.type === 'gio' ? 0 : rnd(g.rate / stdDays * paidIn(g));
+  let base = segs.reduce((t, g) => t + g.base, 0); let live = 0; let page = 0;
   if (pay.type === 'gio') {
-    const h = hourPay(st, pay, ts, from, to);
-    base = h.base; live = h.live_day + h.live_night; page = h.page;
-    Object.assign(detail, { hourly: pay.hourly, ...h, base: undefined });
+    const h = hourPay(st, withRate(last), ts, from, to);
+    live = h.live_day + h.live_night; page = h.page;
+    if (segs.length > 1) {
+      live = 0;
+      for (const g of segs) { const x = hourPay(st, withRate(g.rate), tsIn(g), g.from, g.to); g.base = x.base; g.hours = rnd(x.hours, 4); live += x.live_day + x.live_night; }
+    } else segs[0].base = h.base;
+    base = segs.reduce((t, g) => t + g.base, 0);
+    Object.assign(detail, { hourly: last, ...h, base: undefined });
   }
+  if (segs.length > 1) detail.rate_parts = segs;
   const otHours = rnd(ts.reduce((s, t) => s + (t.ot_hours || 0), 0), 2);
-  const otRate = pay.type === 'gio' ? pay.hourly : rnd(pay.rate / 30 / 8, 2);
-  const overtime = rnd(otHours * otRate * OT_FACTOR);
+  const otRate = otRateOf(last);
+  const overtime = segs.length > 1 ? rnd(segs.reduce((t, g) => t + tsIn(g).reduce((s, x) => s + (x.ot_hours || 0), 0) * otRateOf(g.rate), 0) * OT_FACTOR) : rnd(otHours * otRate * OT_FACTOR);
   Object.assign(detail, { ot_hours: otHours, ot_rate: otRate, ot_amount: overtime });
   const lateDays = new Set(ts.filter((t) => t.late).map((t) => t.work_date)).size;
   Object.assign(detail, { late_days: lateDays, milk_fund: lateDays * MILK_FEE });

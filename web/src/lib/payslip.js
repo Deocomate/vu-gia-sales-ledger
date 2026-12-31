@@ -9,6 +9,7 @@ export const breakdownText = (b) => [
       b.page_base ? `fanpage ${money(b.page_base)}${b.page_off ? ` + ${b.page_off_days} ngày nghỉ trực page ${money(b.page_off)}` : ''}` : '']
     : [`${fq(b.days ?? 0)} ngày công${b.half_days ? ` (${b.half_days} nửa ngày)` : ''} / ${b.std_days}`,
       b.leave_days ? `${b.leave_days} ngày nghỉ có lương` : '', b.absent_days ? `${b.absent_days} ngày nghỉ không lương` : '']),
+  b.rate_parts ? `đổi lương: ${b.rate_parts.map((x) => `${dmy(x.from).slice(0, 5)}–${dmy(x.to).slice(0, 5)} mức ${money(x.rate)} = ${money(x.base)}`).join('; ')}` : '',
   b.share_parts ? `hoa hồng ${partsText(b.share_parts)} (quỹ ${money(b.fund_paid)}, doanh thu chung ${money(b.revenue)})` : (b.share ?? b.revenue_pct) ? `hoa hồng ${fq(b.share ?? b.revenue_pct)}% × quỹ ${money(b.fund_paid ?? b.revenue)} (doanh thu chung${b.rev_to ? ` đến ${dmy(b.rev_to)}` : ''} ${money(b.revenue)})` : '',
   b.late_days ? `đi muộn ${b.late_days} lần (quỹ trà sữa ${money(b.milk_fund)}, không trừ lương)` : '',
   b.ot_hours ? `làm thêm ${fq(b.ot_hours)} giờ × ${money(b.ot_rate)} × 1,5` : '',

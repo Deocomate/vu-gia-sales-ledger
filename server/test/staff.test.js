@@ -254,6 +254,27 @@ await E('Đổi tỷ trọng thiếu ngày bị chặn', () => api.call('save_em
 await api.call('delete_team_revenue', { book_id: VG, id: tr10.id });
 await api.call('save_employee', { book_id: VG, id: TM.id, name: 'NV theo tháng', user_id: rt.linked ? (await api.one('employees', VG, [['id', 'eq', TM.id]])).user_id : null,
   pay: { type: 'ngay_cong', rate: 12000000, share: 30 } });
+// Đổi mức lương từ ngày: tháng đổi giữa chừng chia theo công từng đoạn; bảng chấm công trả mức lương theo giai đoạn
+{ const Mo = async () => (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TM.id);
+  const m0 = await Mo();
+  await api.call('set_pay_steps', { book_id: VG, employee_id: TM.id, base: 12000000, steps: [{ from: '2026-11-01', amount: 15600000 }] });
+  const m1 = await Mo();
+  C('Đổi lương từ đầu tháng: cả tháng theo mức mới', [m1.pay.rate, m1.summary.rate_parts, Math.abs(m1.pay.base - Math.round(m0.pay.base * 1.3)) <= 1], [15600000, undefined, true]);
+  await api.call('set_pay_steps', { book_id: VG, employee_id: TM.id, steps: [{ from: '2026-11-25', amount: 15600000 }] });
+  const m2 = await Mo();
+  C('Đổi lương từ 25/11: hai đoạn, cộng lại bằng lương chính', [m2.summary.rate_parts.map((g) => [g.from, g.to, g.rate]), m2.summary.rate_parts.reduce((t, g) => t + g.base, 0), m2.pay.pay_plan.steps],
+    [[['2026-11-01', '2026-11-24', 12000000], ['2026-11-25', '2026-11-30', 15600000]], m2.pay.base, [{ from: '2026-11-25', amount: 15600000 }]]);
+  await E('Đổi lương thiếu ngày bị chặn', () => api.call('set_pay_steps', { book_id: VG, employee_id: TM.id, steps: [{ amount: 1 }] }), 'chọn ngày');
+  await api.call('set_pay_steps', { book_id: VG, employee_id: TM.id, steps: [] });
+  C('Bỏ hết lần đổi: về như cũ', (await Mo()).pay.base, m0.pay.base); }
+{ const Mg = async () => (await api.call('att_month', { book_id: VG, month: '2026-11' })).employees.find((e) => e.id === TG.id);
+  const g0 = await Mg();
+  await api.call('set_pay_steps', { book_id: VG, employee_id: TG.id, steps: [{ from: '2026-11-15', amount: g0.pay.hourly * 2 }] });
+  const g1 = await Mg(); const P = g1.summary.rate_parts;
+  C('Lương giờ đổi từ 15/11: giờ trước tính mức cũ, giờ sau mức gấp đôi', [P.length, P.reduce((t, g) => t + g.base, 0), Math.abs(P[0].hours * g0.pay.hourly + P[1].hours * g0.pay.hourly * 2 - g1.pay.base) <= 20, g1.pay.live === g0.pay.live || P.length],
+    [2, g1.pay.base, true, g1.pay.live === g0.pay.live ? true : 2]);
+  await api.call('set_pay_steps', { book_id: VG, employee_id: TG.id, steps: [] });
+  C('Lương giờ bỏ lần đổi: về như cũ', (await Mg()).pay.total, g0.pay.total); }
 C('Bảng công trả giờ vào / ra và live', lv.entries.find((t) => t.employee_id === TG.id && t.work_date === '2026-11-30').live.length, 2);
 
 G('Quyền');

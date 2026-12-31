@@ -11,7 +11,7 @@ import { money, qty as fq, dmy, todayVN, addDays, addMonths, match } from '../li
 import { exportXlsx } from '../lib/excel.js';
 import { printPayslip, printPayCard } from '../lib/payslip.js';
 import {
-  Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, DateInput, ConfirmBtn, usePageTab,
+  Btn, Icon, Pill, Field, Input, NumInput, Check, Tabs, Search, ErrorBox, Note, Table, Modal, Loading, MonthInput, DateInput, ConfirmBtn, usePageTab, Select,
 } from '../components/ui.jsx';
 
 const ST = {
@@ -633,6 +633,84 @@ function PctCell({ emp }) {
   );
 }
 
+// Người có hưởng hoa hồng trong tháng đang xem (tỷ trọng đầu tháng hoặc một giai đoạn trong tháng > 0)
+const inCommission = (e) => (e.pay?.share_plan ? e.pay.share_plan.start > 0 || e.pay.share_plan.steps.some((x) => x.share > 0) : (e.summary.share || 0) > 0) || (e.pay?.commission || 0) > 0;
+
+// Bỏ một người khỏi bảng hoa hồng: tỷ trọng về 0% từ đầu tháng đang xem (các tháng trước giữ nguyên)
+function ShareRemove({ emp, data }) {
+  const { run, busy } = useAction();
+  return <ConfirmBtn small icon="trash" busy={busy} title={`Bỏ ${emp.name} khỏi hoa hồng`} confirmText="Bấm lần nữa để bỏ"
+    onConfirm={() => run('set_commission_periods', { employee_id: emp.id, from: data.from, to: data.to, start_share: 0, steps: [] }, `Đã bỏ ${emp.name} khỏi hoa hồng từ tháng ${Number(data.month.slice(5))}`)} />;
+}
+
+// Thêm nhân viên vào bảng hoa hồng: chọn người chưa hưởng, nhập tỷ trọng (áp dụng từ đầu tháng đang xem)
+function ShareAdd({ data, emps, onClose }) {
+  const { run, busy } = useAction();
+  const [id, setId] = useState(emps[0]?.id || '');
+  const [v, setV] = useState(null);
+  const emp = emps.find((e) => e.id === id);
+  return (
+    <Modal title="Thêm nhân viên hưởng hoa hồng" onClose={onClose} size="sm"
+      footer={<><span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
+        <Btn kind="primary" busy={busy} disabled={!emp || !(Number(v) > 0)} onClick={async () => {
+          if (await run('set_commission_periods', { employee_id: emp.id, from: data.from, to: data.to, start_share: Number(v), steps: [] }, `Đã thêm ${emp.name} hưởng ${pctText(v)} hoa hồng`)) onClose();
+        }}>Thêm</Btn></>}>
+      {emps.length ? <div className="stack">
+        <Field label="Nhân viên" required><Select value={id} onChange={setId} options={emps.map((e) => ({ value: e.id, label: `${e.name}${e.title ? ` · ${e.title}` : ''}` }))} /></Field>
+        <Field label="Tỷ trọng hoa hồng" required><NumInput money={false} suffix="%" min={0} max={100} value={v} onChange={setV} autoFocus /></Field>
+        <div className="small muted">Áp dụng từ {dmy(data.from)} trở đi. Đổi tỷ trọng giữa tháng thì bấm tên nhân viên ở tab Tổng hợp, sửa ở mục Hoa hồng theo giai đoạn.</div>
+      </div> : <div className="muted">Mọi nhân viên đang làm việc đều đã có trong bảng hoa hồng. Thêm người mới ở Nhân viên.</div>}
+    </Modal>
+  );
+}
+
+// Ô lương ở bảng hoa hồng: mức lương tháng (hoặc lương giờ) của tháng đang xem + các lần đổi trong tháng; bấm để đổi
+const rateUnit = (type) => (type === 'gio' ? '/ giờ' : '/ tháng');
+function RateCell({ emp, onEdit }) {
+  const p = emp.pay?.pay_plan;
+  if (!p) return <span className="muted">—</span>;
+  return (
+    <button type="button" className="link-btn" onClick={() => onEdit(emp)} title="Tăng / giảm lương">
+      <div>{money(p.start)} <span className="muted small">{rateUnit(p.type)}</span> <Icon name="edit" size={13} /></div>
+      {p.steps.map((x) => <div key={x.from} className="small">từ {dmy(x.from).slice(0, 5)}: {money(x.amount)}</div>)}
+    </button>
+  );
+}
+
+// Đổi mức lương theo từng đợt: mức ban đầu + các lần đổi, mỗi lần áp dụng từ ngày đó trở đi (bảng lương đã chốt giữ nguyên)
+function RateForm({ emp, data, onClose }) {
+  const { run, busy } = useAction();
+  const p = emp.pay.pay_plan;
+  const [base, setBase] = useState(p.base);
+  const [steps, setSteps] = useState(p.all.length ? p.all.map((x) => ({ ...x })) : [{ from: data.from > todayVN() ? data.from : todayVN(), amount: null }]);
+  const upd = (i, k, v) => setSteps((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const keep = steps.filter((x) => x.from || x.amount != null);
+  const label = p.type === 'gio' ? 'Lương giờ' : 'Lương tháng';
+  return (
+    <Modal title={`Mức lương · ${emp.name}`} onClose={onClose} size="sm"
+      footer={<><span className="grow" /><Btn onClick={onClose}>Thôi</Btn>
+        <Btn kind="primary" busy={busy} onClick={async () => {
+          if (await run('set_pay_steps', { employee_id: emp.id, base: Number(base) || 0, steps: keep.map((x) => ({ from: x.from, amount: Number(x.amount) || 0 })) }, `Đã lưu mức lương của ${emp.name}`)) onClose();
+        }}>Lưu</Btn></>}>
+      <div className="stack">
+        <Field label={`${label} ban đầu`} hint="Mức hưởng trước lần đổi đầu tiên"><NumInput min={0} value={base} onChange={setBase} /></Field>
+        <b className="small">Các lần tăng / giảm lương</b>
+        {steps.map((x, i) => (
+          <div key={i} className="row gap-s">
+            <Field label="Từ ngày"><DateInput value={x.from || ''} onChange={(v) => upd(i, 'from', v || '')} /></Field>
+            <Field label={`${label} mới`}><NumInput min={0} value={x.amount} onChange={(v) => upd(i, 'amount', v)} /></Field>
+            <Btn small kind="danger" icon="trash" aria-label="Bỏ lần đổi này" onClick={() => setSteps((l) => l.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        <div><Btn small icon="plus" onClick={() => setSteps((l) => [...l, { from: '', amount: null }])}>Thêm lần đổi</Btn></div>
+        <div className="small muted">{p.type === 'gio'
+          ? 'Giờ làm từ ngày đổi trở đi tính theo lương giờ mới, giờ trước đó vẫn theo mức cũ.'
+          : 'Vd. từ 15/01 lương 8.000.000: chọn 15/01, nhập 8.000.000. Tháng đổi giữa chừng thì công trước ngày đổi tính mức cũ, từ ngày đổi tính mức mới.'} Bảng lương đã chốt không đổi.</div>
+      </div>
+    </Modal>
+  );
+}
+
 // Ô "Tính thưởng" của một đơn: bỏ chọn thì doanh thu của đơn không cộng vào doanh thu chung chia cho nhân viên
 function BonusCell({ order }) {
   const { run, busy } = useAction();
@@ -675,6 +753,10 @@ const commissionPreview = (tiers, revenue) => tiers.reduce((s, t, i) => s + Math
 
 function RevenueBoard({ data, onEdit }) {
   const emps = data.employees.filter((e) => e.active);
+  const inComm = emps.filter(inCommission);
+  const others = emps.filter((e) => !inCommission(e));
+  const [addOpen, setAddOpen] = useState(false);
+  const [rateEdit, setRateEdit] = useState(null);
   const pct = sharePct(data);
   const cm = data.commission || {};
   const parts = data.revenue_parts || { sales: 0, manual: 0 };
@@ -724,13 +806,17 @@ function RevenueBoard({ data, onEdit }) {
           <div className="small muted">Chỉ nhập phần bán không lập đơn trong sổ, để khỏi tính trùng với đơn bán. Bấm một dòng để sửa hoặc xóa; doanh thu trong kỳ lương đã chốt thì bị khóa.</div>
         </section>
         <section className="card stack-s">
-          <b>Hoa hồng từng người</b>
-          <Table rows={emps} empty="Chưa có nhân viên" columns={[
+          <div className="row"><b className="grow">Hoa hồng từng người</b><Btn small kind="primary" icon="plus" onClick={() => setAddOpen(true)}>Thêm nhân viên</Btn></div>
+          <Table rows={inComm} empty="Chưa có ai hưởng hoa hồng" columns={[
             { key: 'n', label: 'Nhân viên', render: (e) => <><div className="cell-main">{e.name}</div><div className="cell-sub">{e.code}{e.title ? ` · ${e.title}` : ''}</div></> },
+            { key: 'l', label: 'Mức lương', render: (e) => <RateCell emp={e} onEdit={setRateEdit} /> },
             { key: 'p', label: 'Tỷ trọng', render: (e) => <PctCell emp={e} /> },
             { key: 's', label: 'Hoa hồng', align: 'right', render: (e) => <b>{money(e.pay?.commission)}</b> },
+            { key: 'x', label: '', render: (e) => <ShareRemove emp={e} data={data} /> },
           ]} />
-          <div className="small muted">Quỹ = tổng theo các mốc trên doanh thu chung, không vượt trần % lãi đóng góp; mỗi người nhận tỷ trọng % của quỹ.</div>
+          <div className="small muted">Quỹ = tổng theo các mốc trên doanh thu chung, không vượt trần % lãi đóng góp; mỗi người nhận tỷ trọng % của quỹ. Bấm vào mức lương để tăng / giảm lương từ một ngày. Nút thùng rác bỏ người đó khỏi hoa hồng từ tháng này (vẫn chấm công, nhận lương bình thường).</div>
+          {addOpen && <ShareAdd data={data} emps={others} onClose={() => setAddOpen(false)} />}
+          {rateEdit && <RateForm emp={rateEdit} data={data} onClose={() => setRateEdit(null)} />}
         </section>
       </div>
     </div>
